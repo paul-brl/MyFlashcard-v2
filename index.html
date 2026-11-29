@@ -4262,6 +4262,16 @@ function LoginView({onLogin,onShowLanding,onRegister,accounts,onPasswordReset,th
     {showForgot&&<ForgotPasswordModal onClose={()=>setShowForgot(false)} accounts={accounts} onPasswordReset={(em,pwd)=>{onPasswordReset(em,pwd);}}/>}
   </div>;
 }
+// ─── Parrainage (programme ambassadeurs) ──────────────────────────────────────
+// Le lien ?a=prenom est lu une fois au chargement et gardé dans le navigateur jusqu'à
+// l'inscription. Le code voyage ensuite dans les métadonnées du compte : le serveur
+// (déclencheur handle_new_user) vérifie qu'il existe, puis lie le compte à son parrain.
+const PARRAIN_KEY="mfc_parrain";
+const cleanParrain=v=>String(v||"").toLowerCase().replace(/[^a-z0-9]/g,"").slice(0,30);
+const readParrain=()=>{try{return cleanParrain(localStorage.getItem(PARRAIN_KEY));}catch{return "";}};
+const saveParrain=v=>{try{const c=cleanParrain(v);if(c.length>=2)localStorage.setItem(PARRAIN_KEY,c);}catch{}};
+const clearParrain=()=>{try{localStorage.removeItem(PARRAIN_KEY);}catch{}};
+(()=>{try{const a=new URLSearchParams(window.location.search).get("a");if(a)saveParrain(a);}catch{}})();
 // ─── Register ─────────────────────────────────────────────────────────────────
 function RegisterView({onRegister,onBack,accounts}){
   const [cursus,setCursus]=useState(null);   // « pass-grenoble » ou « odonto2-lyon », choisi avant le formulaire
@@ -4269,6 +4279,13 @@ function RegisterView({onRegister,onBack,accounts}){
   const cooldownRef=useRef(null);
   const pwdState=validatePassword(form.password);
   const [cguOk,setCguOk]=useState(false),[marketingOk,setMarketingOk]=useState(false);
+  const [parrainCode,setParrainCode]=useState(readParrain),[parrainNom,setParrainNom]=useState(null); // null = rien saisi, "" = code inconnu
+  useEffect(()=>{
+    let alive=true;const c=cleanParrain(parrainCode);
+    if(c.length<2){setParrainNom(null);return;}
+    const t=setTimeout(async()=>{try{const {data}=await sb.rpc("verifier_code_ambassadeur",{p_code:c});if(alive)setParrainNom(data||"");}catch{if(alive)setParrainNom("");}},400);
+    return()=>{alive=false;clearTimeout(t);};
+  },[parrainCode]);
   const handleSendCode=async()=>{setError("");if(!validateEmail(form.email)){setError("Adresse email invalide.");return;}if(!form.pseudo.trim()){setError("Choisis un pseudonyme.");return;}if(!validatePhone(form.phone)){setError("Numéro de téléphone invalide. Exemple : 06 12 34 56 78.");return;}if(!pwdState.ok){setError("Le mot de passe ne respecte pas les critères.");return;}if(form.password!==form.confirm){setError("Les mots de passe ne correspondent pas.");return;}if(accounts.find(a=>a.username===form.email.trim().toLowerCase())){setError("Cette adresse email est déjà utilisée.");return;}if(!cguOk){setError("Tu dois accepter les Conditions Générales d'Utilisation pour créer ton compte.");return;}setStep(2);
   };
   const startCooldown=()=>{setResendCooldown(60);clearInterval(cooldownRef.current);cooldownRef.current=setInterval(()=>{setResendCooldown(v=>{if(v<=1){clearInterval(cooldownRef.current);return 0;}return v-1;});},1000);};
@@ -4281,9 +4298,10 @@ function RegisterView({onRegister,onBack,accounts}){
       // les droits nécessaires. Le navigateur n'écrit plus rien dans accounts.
       const {data,error}=await sb.auth.signUp({
         email,password:form.password,
-        options:{data:{cursus:cursus||"pass-grenoble",pseudo:form.pseudo.trim().slice(0,PSEUDO_MAX),phone:normalizePhone(form.phone),cgu_version:CGU_VERSION,cgu_accepted_at:new Date().toISOString(),marketing_opt_in:marketingOk,marketing_version:MARKETING_VERSION,marketing_wording:MARKETING_WORDING}},
+        options:{data:{cursus:cursus||"pass-grenoble",parrain:cleanParrain(parrainCode)||undefined,pseudo:form.pseudo.trim().slice(0,PSEUDO_MAX),phone:normalizePhone(form.phone),cgu_version:CGU_VERSION,cgu_accepted_at:new Date().toISOString(),marketing_opt_in:marketingOk,marketing_version:MARKETING_VERSION,marketing_wording:MARKETING_WORDING}},
       });
       if(error){setError(error.message.includes("already")?"Cette adresse email est déjà utilisée.":`Erreur : ${error.message}`);return;}
+      clearParrain();
       savePseudoLocal(email,form.pseudo.trim().slice(0,PSEUDO_MAX));
       if(data.session){
         applySession(data.session);
@@ -4312,7 +4330,8 @@ function RegisterView({onRegister,onBack,accounts}){
             </button>)}
         </div>}
         {step===1&&cursus&&<p style={{fontSize:12,color:C.textMed,margin:"0 0 14px",textAlign:"center"}}>{cursus===CURSUS_LYON?"🦷 2e année d'odontologie à Lyon":"🩺 PASS à Grenoble"} · <button onClick={()=>setCursus(null)} style={{fontFamily:font,fontSize:12,background:"none",border:"none",padding:0,cursor:"pointer",color:C.accent,textDecoration:"underline"}}>changer</button></p>}
-        {step===1&&cursus&&<div><div style={{background:C.utilBg,border:`1px solid var(--c-utilSoft)`,borderRadius:8,padding:"10px 14px",marginBottom:22}}><p style={{fontSize:12,color:C.util,margin:0,lineHeight:1.6}}>✓ Accès gratuit aux <strong>cinq premières matières du semestre 1</strong>.</p></div><div style={{display:"flex",flexDirection:"column",gap:18}}><div><Lbl>Adresse email</Lbl><input style={{...iLine,borderColor:form.email&&!validateEmail(form.email)?C.again:C.border}} type="email" placeholder="votre@email.com" value={form.email} onChange={e=>setForm(p=>({...p,email:e.target.value}))}/>{form.email&&!validateEmail(form.email)&&<p style={{fontSize:11,color:C.again,margin:"4px 0 0"}}>Format invalide</p>}</div><div><Lbl>Pseudonyme</Lbl><input style={iLine} maxLength={PSEUDO_MAX} placeholder="Ex. Marie23" value={form.pseudo} onChange={e=>setForm(p=>({...p,pseudo:e.target.value.slice(0,PSEUDO_MAX)}))}/><p style={{fontFamily:mono,fontSize:10,color:form.pseudo.length>=PSEUDO_MAX?C.imp:C.textLt,margin:"4px 0 0"}}>{form.pseudo.length}/{PSEUDO_MAX} caractères · modifiable plus tard</p></div><div><Lbl>Numéro de téléphone</Lbl><input style={{...iLine,borderColor:form.phone&&!validatePhone(form.phone)?C.again:C.border}} type="tel" inputMode="tel" autoComplete="tel" placeholder="06 12 34 56 78" value={form.phone} onChange={e=>setForm(p=>({...p,phone:e.target.value}))}/>{form.phone&&!validatePhone(form.phone)?<p style={{fontSize:11,color:C.again,margin:"4px 0 0"}}>Numéro invalide — format français ou international</p>:<p style={{fontSize:10.5,color:C.textLt,margin:"4px 0 0",lineHeight:1.5}}>Obligatoire · uniquement pour te joindre au sujet de ton compte</p>}</div><div><PasswordField label="Mot de passe" value={form.password} onChange={e=>setForm(p=>({...p,password:e.target.value}))} autoComplete="new-password"/><PasswordStrength password={form.password}/></div><div><PasswordField label="Confirmer le mot de passe" value={form.confirm} onChange={e=>setForm(p=>({...p,confirm:e.target.value}))} onKeyDown={e=>e.key==="Enter"&&handleSendCode()} autoComplete="new-password"/>{form.confirm&&form.confirm!==form.password&&<p style={{fontSize:11,color:C.again,margin:"4px 0 0"}}>Les mots de passe ne correspondent pas</p>}</div></div><div style={{display:"flex",flexDirection:"column",gap:12,marginTop:20}}><label style={{display:"flex",alignItems:"flex-start",gap:10,cursor:"pointer",fontSize:12.5,lineHeight:1.55,color:C.text}}><input type="checkbox" checked={cguOk} onChange={e=>{setCguOk(e.target.checked);setError("");}} style={{width:18,height:18,marginTop:2,flexShrink:0,accentColor:C.accent}}/><span>J'ai lu et j'accepte les <a href="/cgu.html" target="_blank" rel="noopener noreferrer" style={{color:C.accent}}>Conditions Générales d'Utilisation</a> de MyFlashCard.</span></label><label style={{display:"flex",alignItems:"flex-start",gap:10,cursor:"pointer",fontSize:12.5,lineHeight:1.55,color:C.textMed}}><input type="checkbox" checked={marketingOk} onChange={e=>setMarketingOk(e.target.checked)} style={{width:18,height:18,marginTop:2,flexShrink:0,accentColor:C.accent}}/><span>{MARKETING_WORDING} <span style={{color:C.textLt}}>(facultatif)</span></span></label><p style={{fontSize:11,color:C.textLt,lineHeight:1.6,margin:"2px 0 0"}}>MFC SAS traite les informations renseignées afin de créer et gérer votre compte et de fournir les services MyFlashCard. Pour en savoir plus sur l'utilisation de vos données et vos droits, consultez notre <a href="/confidentialite.html" target="_blank" rel="noopener noreferrer" style={{color:C.accent}}>Politique de confidentialité</a>.</p></div>{error&&<p style={{fontSize:12,color:C.again,margin:"14px 0 0",background:C.againBg,padding:"8px 12px",borderRadius:6}}>{error}</p>}<Btn fill full style={{marginTop:24,fontSize:14,padding:"12px"}} onClick={handleSendCode} disabled={sending}>{sending?<><span style={{display:"inline-block",animation:"spin 0.8s linear infinite"}}>↻</span> Envoi…</>:"Recevoir le code →"}</Btn></div>}
+        {step===1&&cursus&&parrainNom&&<div style={{background:C.accentBg,border:`1.5px solid ${C.accent}`,borderRadius:10,padding:"14px 16px",marginBottom:18}}><p style={{fontFamily:serif,fontSize:17,margin:"0 0 4px",color:C.accent}}>🎁 Offre de {parrainNom}</p><p style={{fontSize:12.5,color:C.textMed,margin:0,lineHeight:1.6}}>Ton semestre 2 à <strong>79 € au lieu de 99 €</strong>, valable sur ce compte. Le code <strong>{cleanParrain(parrainCode)}</strong> est déjà rempli plus bas.</p></div>}
+        {step===1&&cursus&&<div><div style={{background:C.utilBg,border:`1px solid var(--c-utilSoft)`,borderRadius:8,padding:"10px 14px",marginBottom:22}}><p style={{fontSize:12,color:C.util,margin:0,lineHeight:1.6}}>✓ Accès gratuit aux <strong>cinq premières matières du semestre 1</strong>.</p></div><div style={{display:"flex",flexDirection:"column",gap:18}}><div><Lbl>Adresse email</Lbl><input style={{...iLine,borderColor:form.email&&!validateEmail(form.email)?C.again:C.border}} type="email" placeholder="votre@email.com" value={form.email} onChange={e=>setForm(p=>({...p,email:e.target.value}))}/>{form.email&&!validateEmail(form.email)&&<p style={{fontSize:11,color:C.again,margin:"4px 0 0"}}>Format invalide</p>}</div><div><Lbl>Pseudonyme</Lbl><input style={iLine} maxLength={PSEUDO_MAX} placeholder="Ex. Marie23" value={form.pseudo} onChange={e=>setForm(p=>({...p,pseudo:e.target.value.slice(0,PSEUDO_MAX)}))}/><p style={{fontFamily:mono,fontSize:10,color:form.pseudo.length>=PSEUDO_MAX?C.imp:C.textLt,margin:"4px 0 0"}}>{form.pseudo.length}/{PSEUDO_MAX} caractères · modifiable plus tard</p></div><div><Lbl>Numéro de téléphone</Lbl><input style={{...iLine,borderColor:form.phone&&!validatePhone(form.phone)?C.again:C.border}} type="tel" inputMode="tel" autoComplete="tel" placeholder="06 12 34 56 78" value={form.phone} onChange={e=>setForm(p=>({...p,phone:e.target.value}))}/>{form.phone&&!validatePhone(form.phone)?<p style={{fontSize:11,color:C.again,margin:"4px 0 0"}}>Numéro invalide — format français ou international</p>:<p style={{fontSize:10.5,color:C.textLt,margin:"4px 0 0",lineHeight:1.5}}>Obligatoire · uniquement pour te joindre au sujet de ton compte</p>}</div><div><PasswordField label="Mot de passe" value={form.password} onChange={e=>setForm(p=>({...p,password:e.target.value}))} autoComplete="new-password"/><PasswordStrength password={form.password}/></div><div><PasswordField label="Confirmer le mot de passe" value={form.confirm} onChange={e=>setForm(p=>({...p,confirm:e.target.value}))} onKeyDown={e=>e.key==="Enter"&&handleSendCode()} autoComplete="new-password"/>{form.confirm&&form.confirm!==form.password&&<p style={{fontSize:11,color:C.again,margin:"4px 0 0"}}>Les mots de passe ne correspondent pas</p>}</div></div><div style={{marginTop:18}}><Lbl>{parrainNom?"Code d'un ami":"Code d'un ami (facultatif)"}</Lbl><input style={iLine} maxLength={30} placeholder="Ex. lea" value={parrainCode} onChange={e=>setParrainCode(cleanParrain(e.target.value))}/>{parrainNom&&<p style={{fontSize:12,color:C.util,margin:"6px 0 0",lineHeight:1.5}}>✓ Code de {parrainNom} appliqué.</p>}{parrainNom===""&&<p style={{fontSize:11,color:C.textLt,margin:"6px 0 0"}}>Ce code n'existe pas. Tu peux continuer sans.</p>}</div><div style={{display:"flex",flexDirection:"column",gap:12,marginTop:20}}><label style={{display:"flex",alignItems:"flex-start",gap:10,cursor:"pointer",fontSize:12.5,lineHeight:1.55,color:C.text}}><input type="checkbox" checked={cguOk} onChange={e=>{setCguOk(e.target.checked);setError("");}} style={{width:18,height:18,marginTop:2,flexShrink:0,accentColor:C.accent}}/><span>J'ai lu et j'accepte les <a href="/cgu.html" target="_blank" rel="noopener noreferrer" style={{color:C.accent}}>Conditions Générales d'Utilisation</a> de MyFlashCard.</span></label><label style={{display:"flex",alignItems:"flex-start",gap:10,cursor:"pointer",fontSize:12.5,lineHeight:1.55,color:C.textMed}}><input type="checkbox" checked={marketingOk} onChange={e=>setMarketingOk(e.target.checked)} style={{width:18,height:18,marginTop:2,flexShrink:0,accentColor:C.accent}}/><span>{MARKETING_WORDING} <span style={{color:C.textLt}}>(facultatif)</span></span></label><p style={{fontSize:11,color:C.textLt,lineHeight:1.6,margin:"2px 0 0"}}>MFC SAS traite les informations renseignées afin de créer et gérer votre compte et de fournir les services MyFlashCard. Pour en savoir plus sur l'utilisation de vos données et vos droits, consultez notre <a href="/confidentialite.html" target="_blank" rel="noopener noreferrer" style={{color:C.accent}}>Politique de confidentialité</a>.</p></div>{error&&<p style={{fontSize:12,color:C.again,margin:"14px 0 0",background:C.againBg,padding:"8px 12px",borderRadius:6}}>{error}</p>}<Btn fill full style={{marginTop:24,fontSize:14,padding:"12px"}} onClick={handleSendCode} disabled={sending}>{sending?<><span style={{display:"inline-block",animation:"spin 0.8s linear infinite"}}>↻</span> Envoi…</>:"Recevoir le code →"}</Btn></div>}
         {step===2&&<div>
           <div style={{textAlign:"center",marginBottom:24}}>
             <p style={{fontSize:40,margin:"0 0 12px"}}>✉️</p>
@@ -8667,6 +8686,124 @@ function CallRequestModal({currentUser,settings,onSaveSettings,onClose,track}){
     </div>}
   </Modal>;
 }
+// ─── Programme ambassadeurs : fenêtre d'invitation ───────────────────────────
+// Tant que AMBASSADEURS_ENABLED est false, personne ne la voit sauf avec ?ambassadeur=1 (test).
+// Passer à true quand Paul a validé le programme.
+const AMBASSADEURS_ENABLED = false;
+const AMB_BASE_URL = "https://myflashcard.fr/";
+const ambRpc = async (name, body) => {
+  try{
+    const r = await fetch(`${SUPA_URL}/rest/v1/rpc/${name}`, { method:"POST", headers:{...H}, body:JSON.stringify(body||{}) });
+    const t = await r.text(); let d = null; try{ d = JSON.parse(t); }catch{}
+    return r.ok ? {ok:true,data:d} : {ok:false,error:(d&&d.message)||`HTTP ${r.status}`};
+  }catch(e){ return {ok:false,error:String(e)}; }
+};
+// Espace de l'ambassadeur (dans les réglages) : lien, code, message prêt et compteurs en direct.
+function AmbassadorSpace(){
+  const [d,setD]=useState(null),[copied,setCopied]=useState("");
+  useEffect(()=>{let off=false;ambRpc("mon_espace_ambassadeur").then(r=>{if(!off&&r.ok&&r.data)setD(r.data);});return()=>{off=true;};},[]);
+  if(!d)return null;
+  const eur=c=>`${(c/100).toLocaleString("fr-FR",{maximumFractionDigits:2})} €`;
+  const link=`${AMB_BASE_URL}?a=${d.code}`;
+  const message=`Salut ! Je révise la PASS avec MyFlashcard (des flashcards qui s'adaptent à ta mémoire). Avec mon lien tu as le S2 à 79 € au lieu de 99 € : ${link}`;
+  const copy=async(txt,k)=>{try{await navigator.clipboard.writeText(txt);setCopied(k);setTimeout(()=>setCopied(""),1800);}catch{}};
+  const box={background:C.bg,borderRadius:8,padding:"10px 12px",margin:"0 0 8px"};
+  return <SettingsSection title="🤝 Mon espace ambassadeur">
+    <div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:8,padding:"14px 16px"}}>
+    <div style={{display:"flex",gap:10,margin:"0 0 14px"}}>
+      {[[d.inscrits,"inscrits"],[d.payants,"ont payé leur S2"],[eur(d.remboursement_cents),"remboursement prévu"]].map(([v,l],i)=>
+        <div key={i} style={{flex:1,background:C.bg,borderRadius:10,padding:"10px 8px",textAlign:"center"}}><p style={{fontFamily:serif,fontSize:22,margin:0,color:C.text}}>{v}</p><p style={{fontSize:11,color:C.textLt,margin:"2px 0 0",lineHeight:1.4}}>{l}</p></div>)}
+    </div>
+    <p style={{fontSize:12,color:C.textMed,lineHeight:1.6,margin:"0 0 14px"}}>Tu es remboursé de <b style={{color:C.text}}>{eur(d.par_filleul_cents)}</b> par ami qui prend son S2 grâce à toi, jusqu'au prix de ton S2. Le remboursement est fait à la date de calcul (on te prévient avant){d.s2_paye?".":" et seulement si tu as pris ton S2."}</p>
+    <Lbl>Ton lien</Lbl>
+    <div style={{...box,fontFamily:mono,fontSize:12.5,color:C.accent,wordBreak:"break-all"}}>{link}</div>
+    <Btn small onClick={()=>copy(link,"lien")}>{copied==="lien"?"Copié ✓":"Copier mon lien"}</Btn>
+    <div style={{height:14}}/>
+    <Lbl>Ton code (pour le dire à l'oral)</Lbl>
+    <div style={{...box,fontFamily:mono,fontSize:14,color:C.accent}}>{d.code}</div>
+    <div style={{height:6}}/>
+    <Lbl>Un message tout prêt</Lbl>
+    <div style={{...box,fontSize:13,lineHeight:1.55,color:C.textMed}}>{message}</div>
+    <Btn small onClick={()=>copy(message,"msg")}>{copied==="msg"?"Copié ✓":"Copier le message"}</Btn>
+    </div>
+  </SettingsSection>;
+}
+function AmbassadorModal({onClose}){
+  const [info,setInfo]=useState(null),[step,setStep]=useState("avis"),[avis,setAvis]=useState(""),[prenom,setPrenom]=useState(""),[code,setCode]=useState(""),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[copied,setCopied]=useState("");
+  useEffect(()=>{let off=false;ambRpc("ma_invitation_ambassadeur").then(r=>{if(off)return;const d=(r.ok&&r.data)||{};setInfo(d);if(d.ambassadeur){setCode(d.code||"");setStep("done");}else setStep(d.avis_fait?"invite":"avis");});return()=>{off=true;};},[]);
+  const payant=!!(info&&info.a_paye_s1);
+  const montant=payant?15:10, seuil=payant?7:10;
+  const link=`${AMB_BASE_URL}?a=${code}`;
+  const message=`Salut ! Je révise la PASS avec MyFlashcard (des flashcards qui s'adaptent à ta mémoire). Avec mon lien tu as le S2 à 79 € au lieu de 99 € : ${link}`;
+  const P=({children})=><p style={{fontSize:13.5,lineHeight:1.6,color:C.textMed,margin:"0 0 12px"}}>{children}</p>;
+  const ta={...iLine,resize:"vertical",minHeight:64,fontSize:13.5,lineHeight:1.5,display:"block"};
+  const copy=async(txt,k)=>{try{await navigator.clipboard.writeText(txt);setCopied(k);setTimeout(()=>setCopied(""),1800);}catch{}};
+  const sendAvis=async()=>{if(avis.trim()){setBusy(true);await ambRpc("enregistrer_avis_s1",{p_avis:avis.trim().slice(0,2000)});setBusy(false);}setStep("invite");};
+  const refuse=async()=>{await ambRpc("repondre_invitation_ambassadeur",{p_reponse:"refuse"});onClose();};
+  const accept=async()=>{
+    setErr("");const n=prenom.trim();
+    if(n.length<1){setErr("Indique ton prénom : c'est ce que verront tes amis (« Offre de … »).");return;}
+    setBusy(true);
+    const a=await ambRpc("repondre_invitation_ambassadeur",{p_reponse:"accepte"});
+    const b=a.ok?await ambRpc("devenir_ambassadeur",{p_prenom:n.slice(0,40)}):a;
+    setBusy(false);
+    if(!b.ok||!b.data){setErr("Ça n'a pas marché. Vérifie ta connexion et réessaie.");return;}
+    setCode(String(b.data));setStep("done");
+  };
+  const quiet={fontFamily:font,fontSize:12,background:"none",border:"none",cursor:"pointer",color:C.textLt,padding:"4px 0"};
+  return <Modal onClose={onClose} width={460}>
+    {!info&&<p style={{fontSize:13,color:C.textMed,margin:0}}>Chargement…</p>}
+    {info&&step==="avis"&&<div>
+      <p style={{fontFamily:mono,fontSize:9,letterSpacing:2,textTransform:"uppercase",color:C.textLt,margin:"0 0 10px"}}>Fin du semestre 1</p>
+      <p style={{fontFamily:serif,fontSize:22,margin:"0 0 16px",lineHeight:1.25}}>Qu'as-tu pensé du S1 ?</p>
+      <P>Ton avis nous aide à améliorer le S2. <b style={{color:C.text}}>Qu'est-ce qu'on pourrait faire mieux ?</b></P>
+      <textarea value={avis} onChange={e=>setAvis(e.target.value)} placeholder="Cartes, cours, organisation, bugs, ce qui te manque…" style={ta} maxLength={2000}/>
+      <div style={{display:"flex",flexDirection:"column",gap:8,marginTop:18}}>
+        <Btn fill full disabled={busy} onClick={sendAvis}>{avis.trim()?(busy?"Envoi…":"Envoyer"):"Continuer"}</Btn>
+        <button onClick={()=>setStep("invite")} style={{...quiet,alignSelf:"center"}}>Passer</button>
+      </div>
+    </div>}
+    {info&&step==="invite"&&<div>
+      <p style={{fontFamily:mono,fontSize:9,letterSpacing:2,textTransform:"uppercase",color:C.textLt,margin:"0 0 10px"}}>{payant?"Merci d'être là depuis le début":"Tu utilises MyFlashcard"}</p>
+      <p style={{fontFamily:serif,fontSize:22,margin:"0 0 16px",lineHeight:1.25}}><span aria-hidden="true">🤝</span> Deviens ambassadeur, obtiens des réductions sur ton S2</p>
+      <P>{payant?<>Tu as payé le S1, merci. Fais connaître MyFlashcard à d'autres P1 et <b style={{color:C.text}}>gagne le remboursement de ton S2</b>.</>:<>Fais connaître MyFlashcard à d'autres P1 et <b style={{color:C.text}}>gagne le remboursement d'une partie de ton S2</b>.</>}</P>
+      <div style={{background:C.bg,borderRadius:10,padding:"14px 16px",margin:"0 0 14px"}}>
+        <p style={{fontFamily:serif,fontSize:26,margin:0,color:C.accent}}>{montant} € par ami</p>
+        <p style={{fontSize:13,lineHeight:1.6,color:C.textMed,margin:"4px 0 0"}}>qui prend son S2 grâce à toi. <b style={{color:C.text}}>{seuil} amis = S2 gratuit.</b> Ton ami paie 79 € au lieu de 99 €.{!payant&&<> Toi, tu prends ton S2 à 99 € puis tu es remboursé.</>}</p>
+      </div>
+      <p style={{fontSize:11.5,color:C.textLt,margin:"0 0 6px"}}>Bon à savoir : c'est la seule réduction prévue sur le S2.</p>
+      <div style={{display:"flex",flexDirection:"column",gap:8,marginTop:14}}>
+        <Btn fill full onClick={()=>setStep("how")}>Je veux en savoir plus</Btn>
+        <button onClick={refuse} style={{...quiet,alignSelf:"center"}}>Je paierai mon S2 au prix normal</button>
+      </div>
+    </div>}
+    {info&&step==="how"&&<div>
+      <p style={{fontFamily:serif,fontSize:20,margin:"0 0 16px"}}>Comment ça marche</p>
+      {[["Partage ton lien (ou ton code) à des amis P1 : message, story, groupe de promo."],["Ton ami crée son compte avec ton lien (ou en entrant ton code à l'inscription). Son compte reste lié à toi, il n'a plus besoin du lien ensuite, et il voit son S2 à 79 €. Seuls les nouveaux comptes comptent."],["À la date de calcul (on te prévient avant), on compte tes amis qui ont payé et on te rembourse sur ton S2, jusqu'à 100 %."]].map((t,i)=>
+        <div key={i} style={{display:"flex",gap:12,margin:"0 0 12px",fontSize:13.5,lineHeight:1.5,color:C.textMed}}><span style={{background:C.accent,color:"var(--c-onSolid)",borderRadius:"50%",width:22,height:22,flexShrink:0,textAlign:"center",lineHeight:"22px",fontSize:12,fontWeight:600}}>{i+1}</span><span>{t[0]}</span></div>)}
+      <div style={{marginTop:16}}><Lbl>Ton prénom (affiché à tes amis)</Lbl><input value={prenom} onChange={e=>setPrenom(e.target.value)} placeholder="Ex. Léa" maxLength={40} style={iLine}/></div>
+      {err&&<p style={{fontSize:12,color:C.again,margin:"10px 0 0"}}>{err}</p>}
+      <div style={{display:"flex",flexDirection:"column",gap:8,marginTop:18}}>
+        <Btn fill full disabled={busy} onClick={accept}>{busy?"Création…":"Je deviens ambassadeur"}</Btn>
+        <button onClick={()=>setStep("invite")} style={{...quiet,alignSelf:"flex-start"}}>← Retour</button>
+      </div>
+    </div>}
+    {info&&step==="done"&&<div>
+      <p style={{fontSize:32,margin:"0 0 8px",textAlign:"center"}} aria-hidden="true">✅</p>
+      <p style={{fontFamily:serif,fontSize:20,margin:"0 0 12px",textAlign:"center"}}>Tu es ambassadeur</p>
+      <Lbl>Ton lien</Lbl>
+      <div style={{background:C.bg,borderRadius:8,padding:"10px 12px",fontFamily:mono,fontSize:12.5,color:C.accent,margin:"0 0 8px",wordBreak:"break-all"}}>{link}</div>
+      <Btn full onClick={()=>copy(link,"lien")}>{copied==="lien"?"Copié ✓":"Copier mon lien"}</Btn>
+      <div style={{height:14}}/>
+      <Lbl>Ton code (pour le dire à l'oral)</Lbl>
+      <div style={{background:C.bg,borderRadius:8,padding:"10px 12px",fontFamily:mono,fontSize:14,color:C.accent,margin:"0 0 14px"}}>{code}</div>
+      <Lbl>Un message tout prêt</Lbl>
+      <div style={{background:C.bg,borderRadius:8,padding:"10px 12px",fontSize:13,lineHeight:1.55,color:C.textMed,margin:"0 0 8px"}}>{message}</div>
+      <Btn full onClick={()=>copy(message,"msg")}>{copied==="msg"?"Copié ✓":"Copier le message"}</Btn>
+      <div style={{marginTop:16}}><Btn fill full onClick={onClose}>Compris</Btn></div>
+    </div>}
+  </Modal>;
+}
 // Onglet admin « Appels » : demandes, choix du créneau, confirmation par message privé.
 function AdminCalls({accounts}){
   const [rows,setRows]=useState(null),[err,setErr]=useState(""),[filter,setFilter]=useState("new");
@@ -9589,6 +9726,17 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
     supa.getMyCallRequest().then(r=>{if(!off&&r.ok&&!r.row)setCallOpen(true);});
     return()=>{off=true;};
   },[callEligible]);
+  // Fenêtre ambassadeur : PASS Grenoble, une fois les autres fenêtres passées. Cachée tant que AMBASSADEURS_ENABLED est false (sauf ?ambassadeur=1).
+  const ambAsk=new URLSearchParams(location.search).has("ambassadeur");
+  const [ambOpen,setAmbOpen]=useState(false);
+  const ambEligible=(ambAsk||(AMBASSADEURS_ENABLED&&!isAdmin&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble"&&!showNews&&!newsAtOpen&&!callOpen));
+  useEffect(()=>{
+    if(!ambEligible)return;
+    if(ambAsk){setAmbOpen(true);return;}
+    let off=false;
+    ambRpc("ma_invitation_ambassadeur").then(r=>{if(!off&&r.ok&&r.data&&!r.data.reponse&&!r.data.ambassadeur)setAmbOpen(true);});
+    return()=>{off=true;};
+  },[ambEligible]);   // eslint-disable-line
   const [showNewsOdonto,setShowNewsOdonto]=useState(()=>currentUser?.cursus===CURSUS_LYON&&popups.newsOdontoSeen!==NEWS_ODONTO_ID);
   const closeNewsOdonto=()=>{setShowNewsOdonto(false);savePopups({newsOdontoSeen:NEWS_ODONTO_ID});};
   const [explainDont,setExplainDont]=useState(false);
@@ -9953,6 +10101,7 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
     </div>
     {showUpgrade&&PURCHASES_VISIBLE&&<UpgradeModal currentPlanId={currentUser.plan?.planId} username={currentUser.username} onClose={()=>setShowUpgrade(false)} promo={promo} focusGroup={typeof showUpgrade==="string"?showUpgrade:null} fullGroups={fullGroups}/>}
     {showNewsOdonto?<NewsOdontoModal onClose={closeNewsOdonto}/>:showNews&&<NewsModal onClose={closeNews}/>}
+    {ambOpen&&!showNews&&!showNewsOdonto&&!callOpen&&<AmbassadorModal onClose={()=>{setAmbOpen(false);if(ambAsk){try{history.replaceState(null,"",location.pathname);}catch{}}}}/>}
     {callOpen&&!showNews&&!showNewsOdonto&&<CallRequestModal track={!callAsk} currentUser={currentUser} settings={popups} onSaveSettings={savePopups} onClose={()=>{setCallOpen(false);if(callAsk){try{history.replaceState(null,"",location.pathname);}catch{}}}}/>}
     {semNotice&&<Modal onClose={()=>setSemNotice(false)} width={400}>
       <p style={{fontSize:32,margin:"0 0 8px",textAlign:"center"}}>🔒</p>
@@ -10974,6 +11123,7 @@ function SettingsView({settings,onSave,onBack,currentUser,accounts,cards,onReset
   return <div style={{fontFamily:font,background:C.bg,minHeight:"100vh",color:C.text}}>
     <Nav theme={theme} onToggleTheme={onToggleTheme} left={<button onClick={onBack} style={{fontFamily:font,fontSize:13,background:"none",border:"none",cursor:"pointer",color:C.textMed}}>← Retour</button>} center="Paramètres" right={<Btn fill onClick={save}>{saved?"✓ Sauvegardé":"Sauvegarder"}</Btn>}/>
     <div className="mfc-page" style={{maxWidth:600,margin:"0 auto",padding:"28px 24px"}}>
+      <AmbassadorSpace/>
       <SettingsSection title="👤 Profil">
         <div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:8,padding:"14px 16px",display:"flex",flexDirection:"column",gap:10}}>
           <p style={{fontSize:11,color:C.textMed,margin:0,lineHeight:1.6}}>Ton pseudonyme est le nom sous lequel tu es reconnu·e sur le Forum et dans le classement, à la place de ton adresse e-mail.</p>
