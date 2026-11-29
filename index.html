@@ -2816,6 +2816,7 @@ const PURCHASES_ENABLED = true;
 // message explique pourquoi. Passer PURCHASES_ENABLED à true rouvre la vente
 // sans rien changer d'autre.
 const PURCHASES_VISIBLE = true;
+const PARRAIN_S2_PRICE = 79;   // prix du S2 pour un compte parrainé (doit rester égal à PARRAIN_S2_CENTS de create-checkout)
 // ─── Offres retirées de la vitrine ───────────────────────────────────────────
 // Un identifiant listé ici disparaît PARTOUT : modale d'abonnement, boutique par
 // matière, encart des packs, écrans de semestre verrouillé. Rien n'est supprimé
@@ -3015,7 +3016,7 @@ const SEM2 = GROUPS.filter(g=>g.sem===2&&!g.cursus).map(g=>g.id);
 const ALL  = [...SEM1,...SEM2];
 const PLANS = [
   { id:"sem1",       label:"Semestre 1",      price:"99 €",   groups:SEM1, desc:"Toutes les matières du semestre 1" },
-  { id:"sem2",       label:"Semestre 2",      price:"149 €",  groups:SEM2, desc:"Toutes les matières du semestre 2" },
+  { id:"sem2",       label:"Semestre 2",      price:"99 €",   groups:SEM2, desc:"Toutes les matières du semestre 2" },
   { id:"both",       label:"Année complète",  price:"200 €",  groups:ALL,  desc:"Tous les semestres · Accès illimité" },
   { id:"prerentree", label:"Accès gratuit",   price:"Gratuit",groups:FREE_GROUP_IDS, desc:"5 matières du semestre 1 offertes" },
   { id:"g-cell-bio", label:"Biologie cellulaire",    price:"49 €", groups:["cell-bio"], desc:"Cours 1, 2, 3 et 4" },
@@ -6083,7 +6084,7 @@ function SoonButton({label="Bientôt disponible",small}){
 // matière verrouillée. Deux choix côte à côte : la matière seule, ou le
 // semestre entier (mis en avant, avec l'économie par rapport à l'achat à l'unité).
 const SEM_SUBJECT_IDS={1:["g-cell-bio","g-histo","g-biochem","g-biomol","g-biophys","g-biostat"],2:["g-anatomie","g-physio","g-medic","g-ssh"]};
-function FocusOffer({groupId,currentPlanId,fullGroups,priceOf,promo,onPay,busy}){
+function FocusOffer({groupId,currentPlanId,fullGroups,priceOf,promo,parrain,onPay,busy}){
   const group=GROUPS.find(g=>g.id===groupId);
   if(!group)return null;
   const subPlanId=Object.keys(SUBJECT_PLAN_MAP).find(k=>SUBJECT_PLAN_MAP[k]===group.id);
@@ -6093,10 +6094,12 @@ function FocusOffer({groupId,currentPlanId,fullGroups,priceOf,promo,onPay,busy})
   if(!subPlan&&!semPlan)return null;
   const num=str=>parsePrice(str)||0;
   const eff=str=>promo&&isPayablePrice(str)?promoAmount(str):num(str);
+  const effPlan=p=>parrain&&p.id==="sem2"?PARRAIN_S2_PRICE:eff(p.price);
+  const struck=p=>promo||(parrain&&p.id==="sem2");
   const semSubjects=(SEM_SUBJECT_IDS[group.sem]||[]).map(id=>PLANS.find(p=>p.id===id)).filter(Boolean);
   const unitTotal=semSubjects.reduce((t,p)=>t+eff(p.price),0);
-  const saving=semPlan?Math.max(0,unitTotal-eff(semPlan.price)):0;
-  const extra=semPlan&&subPlan?eff(semPlan.price)-eff(subPlan.price):null;
+  const saving=semPlan?Math.max(0,unitTotal-effPlan(semPlan)):0;
+  const extra=semPlan&&subPlan?effPlan(semPlan)-eff(subPlan.price):null;
   const card=(active)=>({border:`1.5px solid ${active?C.good:C.border}`,borderRadius:10,padding:"14px 16px",background:active?"var(--c-goodBg)":C.surface,display:"flex",flexDirection:"column",gap:6,flex:"1 1 200px",minWidth:0,position:"relative"});
   const pay=(plan,fill)=><button onClick={()=>onPay(plan)} disabled={busy||!PURCHASES_ENABLED} style={{fontFamily:font,fontSize:12.5,fontWeight:600,padding:"9px 12px",marginTop:"auto",cursor:busy?"wait":"pointer",borderRadius:6,border:`1.5px solid ${fill?C.good:C.border}`,background:fill?C.good:"transparent",color:fill?"var(--c-onSolid)":C.text,opacity:PURCHASES_ENABLED?1:0.5}}>{fill?"Prendre le semestre":"Prendre cette matière"} · {priceOf(plan)}</button>;
   return <div style={{marginBottom:18}}>
@@ -6113,7 +6116,7 @@ function FocusOffer({groupId,currentPlanId,fullGroups,priceOf,promo,onPay,busy})
         <span style={{position:"absolute",top:-10,right:12,fontFamily:mono,fontSize:9,letterSpacing:1.5,textTransform:"uppercase",fontWeight:700,background:C.good,color:"var(--c-onSolid)",borderRadius:4,padding:"3px 7px"}}>Le plus avantageux</span>
         <p style={{fontSize:13,fontWeight:600,margin:0,color:C.text}}>Tout le {semPlan.label.toLowerCase()}</p>
         <p style={{fontSize:12,color:C.textMed,margin:0,lineHeight:1.5}}>{semSubjects.length} matières, dont {group.label}.{extra!=null&&extra>0?<> Seulement <strong>{extra} €</strong> de plus que cette matière seule.</>:null}</p>
-        <p style={{margin:"2px 0 0"}}>{promo&&<s style={{fontSize:12,color:C.textLt,marginRight:6}}>{semPlan.price}</s>}<strong style={{fontFamily:serif,fontSize:20,color:C.good}}>{priceOf(semPlan)}</strong></p>
+        <p style={{margin:"2px 0 0"}}>{struck(semPlan)&&<s style={{fontSize:12,color:C.textLt,marginRight:6}}>{semPlan.price}</s>}<strong style={{fontFamily:serif,fontSize:20,color:C.good}}>{priceOf(semPlan)}</strong></p>
         {saving>0&&<p style={{fontSize:11.5,fontWeight:600,color:C.good,margin:"0 0 6px"}}>{saving} € d'économie par rapport aux matières à l'unité</p>}
         {pay(semPlan,true)}
       </div>}
@@ -6129,7 +6132,10 @@ function UpgradeModal({currentPlanId,username,onClose,promo,focusGroup,fullGroup
   // prix, la durée, la date exacte de fin et l'acceptation des CGV.
   const [confirmPlan,setConfirmPlan]=useState(null),[cgvOk,setCgvOk]=useState(false),[payErr,setPayErr]=useState("");
   const handlePay=plan=>{setConfirmPlan(plan);setCgvOk(false);setPayErr("");};
-  const priceOf=plan=>promo&&isPayablePrice(plan.price)?promoLabel(plan.price):plan.price;
+  // Compte parrainé (programme ambassadeurs) : le S2 est à 79 €. Le serveur (create-checkout) recalcule et fait foi.
+  const [parrain,setParrain]=useState(false);
+  useEffect(()=>{let off=false;supa.getAccount(username).then(a=>{if(!off)setParrain(!!(a&&a.parrain));}).catch(()=>{});return()=>{off=true;};},[username]);
+  const priceOf=plan=>parrain&&plan.id==="sem2"?`${PARRAIN_S2_PRICE} €`:(promo&&isPayablePrice(plan.price)?promoLabel(plan.price):plan.price);
   const startCheckout=async()=>{
     if(!confirmPlan||!cgvOk||redirectingTo)return;
     setRedirectingTo(confirmPlan.id);setPayErr("");
@@ -6157,7 +6163,7 @@ function UpgradeModal({currentPlanId,username,onClose,promo,focusGroup,fullGroup
       <PromoCountdown/>
     </div>}
     {!PURCHASES_ENABLED&&<PurchaseNotice compact/>}
-    <FocusOffer groupId={focusGroup} currentPlanId={currentPlanId} fullGroups={fullGroups} priceOf={priceOf} promo={promo} onPay={handlePay} busy={!!redirectingTo}/>
+    <FocusOffer groupId={focusGroup} currentPlanId={currentPlanId} fullGroups={fullGroups} priceOf={priceOf} promo={promo} parrain={parrain} onPay={handlePay} busy={!!redirectingTo}/>
     <div style={{display:"flex",gap:0,marginBottom:18,borderBottom:`1px solid ${C.border}`}}>{[...(packPlans.length?[["packs","Par semestre"]]:[]),["subjects","Par matière"]].map(([id,label])=><button key={id} onClick={()=>setTab(id)} style={{fontFamily:font,fontSize:13,fontWeight:tab===id?600:400,padding:"8px 18px",cursor:"pointer",border:"none",borderBottom:`2px solid ${tab===id?C.accent:"transparent"}`,background:"transparent",color:tab===id?C.accent:C.textMed,marginBottom:-1}}>{label}</button>)}</div>
     <div style={{maxHeight:360,overflowY:"auto"}}>
       {tab==="packs"&&packPlans.map(plan=><PlanRow key={plan.id} plan={plan}/>)}
@@ -6173,6 +6179,7 @@ function UpgradeModal({currentPlanId,username,onClose,promo,focusGroup,fullGroup
         </div>
         <div style={{display:"flex",flexDirection:"column",gap:4,fontSize:12.5,color:C.textMed,lineHeight:1.55}}>
           <span>{confirmPlan.desc}</span>
+          {parrain&&confirmPlan.id==="sem2"&&<span style={{color:C.good,fontWeight:600}}>🎁 Offre d'un ami appliquée : {PARRAIN_S2_PRICE} € au lieu de {confirmPlan.price}.</span>}
           <span>Accès jusqu'au <strong>{academicEndLabel()}</strong>, fin de l'année universitaire.</span>
           <span><strong>Paiement unique.</strong> Aucune reconduction automatique, rien à résilier.</span>
           <span>Droit de rétractation de 14 jours à compter du paiement.</span>
@@ -9748,10 +9755,10 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
   const TABS=[
     {id:"sem1",label:"Semestre 1",sem:1,price:"99 €"},
     {id:"cours1",label:"📘 Cours S1",sem:1,price:"99 €",kind:"lessons"},
-    {id:"sem2",label:"Semestre 2",sem:2,price:"149 €"},
-    {id:"cours2",label:"📘 Cours S2",sem:2,price:"149 €",kind:"lessons"},
+    {id:"sem2",label:"Semestre 2",sem:2,price:"99 €"},
+    {id:"cours2",label:"📘 Cours S2",sem:2,price:"99 €",kind:"lessons"},
     {id:"schemas1",label:"Schémas S1",sem:1,price:"99 €",kind:"schemas"},
-    {id:"schemas2",label:"Schémas S2",sem:2,price:"149 €",kind:"schemas"},
+    {id:"schemas2",label:"Schémas S2",sem:2,price:"99 €",kind:"schemas"},
   ].filter(t=>!(currentUser.cursus===CURSUS_LYON&&!isAdmin&&t.sem===2));   // Lyon : un seul semestre pour l'instant
   // Le semestre affiché est-il encore proposé à la vente ? Sinon, on montre le
   // contenu verrouillé sans prix ni bouton : promettre un tarif pour une offre
