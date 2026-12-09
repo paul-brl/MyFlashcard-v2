@@ -9788,7 +9788,7 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
   // Fenêtre ambassadeur : PASS Grenoble, une fois les autres fenêtres passées. Cachée tant que AMBASSADEURS_ENABLED est false (sauf ?ambassadeur=1).
   const ambAsk=new URLSearchParams(location.search).has("ambassadeur");
   const [ambOpen,setAmbOpen]=useState(false);
-  // Bandeau d'accueil « Génère un code promo » (09/12/2026) : PASS Grenoble, même drapeau que le programme.
+  // Bandeau d'accueil « Ton code promo : X » (09/12/2026), affiché une fois le code créé : PASS Grenoble, même drapeau que le programme.
   // ?ambassadeur=1 l'affiche aussi aux administrateurs, pour tester. Retenu pour l'onglet : la fenêtre d'invitation
   // retire le paramètre de l'adresse en se fermant, le bandeau doit rester.
   const [ambTest]=useState(()=>{try{if(new URLSearchParams(location.search).has("ambassadeur"))sessionStorage.setItem("mfc_amb_test","1");return sessionStorage.getItem("mfc_amb_test")==="1";}catch{return ambAsk;}});
