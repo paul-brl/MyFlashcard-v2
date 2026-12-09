@@ -8831,7 +8831,6 @@ function AmbassadorModal({onClose}){
   const [info,setInfo]=useState(null),[step,setStep]=useState("avis"),[avis,setAvis]=useState(""),[prenom,setPrenom]=useState(""),[code,setCode]=useState(""),[busy,setBusy]=useState(false),[err,setErr]=useState(""),[copied,setCopied]=useState("");
   useEffect(()=>{let off=false;ambRpc("ma_invitation_ambassadeur").then(r=>{if(off)return;const d=(r.ok&&r.data)||{};setInfo(d);if(d.ambassadeur){setCode(d.code||"");setStep("done");}else setStep(d.avis_fait?"invite":"avis");});return()=>{off=true;};},[]);
   const payant=!!(info&&info.a_paye_s1);
-  const montant=payant?15:10, seuil=payant?7:10;
   const P=({children})=><p style={{fontSize:13.5,lineHeight:1.6,color:C.textMed,margin:"0 0 12px"}}>{children}</p>;
   const ta={...iLine,resize:"vertical",minHeight:64,fontSize:13.5,lineHeight:1.5,display:"block"};
   const copy=async(txt,k)=>{try{await navigator.clipboard.writeText(txt);setCopied(k);setTimeout(()=>setCopied(""),1800);}catch{}};
