@@ -2122,7 +2122,7 @@ const idbClear=async store=>{
 // déposé à côté de index.html. Les onglets déjà ouverts comparent régulièrement
 // leur propre version à celle du serveur : si elles diffèrent, un bandeau discret
 // propose de recharger — sans jamais interrompre une carte en cours.
-const APP_VERSION="2026-12-10-partage-direct";
+const APP_VERSION="2026-12-10-partage-epure";
 const VERSION_CHECK_MS=5*60*1000; // toutes les 5 minutes, + à chaque retour sur l'onglet
 // ─── Reprise de session de révision ───────────────────────────────────────────
 // La progression de chaque carte part déjà en base à la notation. Ce qui manquait,
@@ -8845,32 +8845,12 @@ function CodePromoPartage({code}){
   const [copied,setCopied]=useState("");
   const copy=async(txt,k)=>{try{await navigator.clipboard.writeText(txt);setCopied(k);setTimeout(()=>setCopied(""),1800);}catch{}};
   const box={background:C.bg,borderRadius:8,padding:"10px 12px",margin:"0 0 8px"};
-  // Partage « comme une vraie appli » (10/12/2026) : le panneau de partage du téléphone (WhatsApp, Instagram,
-  // Snapchat, Messages… tout ce qui est installé), plus des boutons directs pour les applis principales.
-  const msg=ambMessage(code), link=ambLink(code);
-  const [info,setInfo]=useState("");
+  // Partage par le panneau du téléphone (toutes les applis d'un coup), choix de Paul du 10/12/2026.
+  // Sans ce panneau (certains navigateurs d'ordinateur), on copie le code ou le lien.
   const natif=typeof navigator!=="undefined"&&!!navigator.share;
-  const partager=async()=>{try{await navigator.share({title:"MyFlashcard",text:msg});}catch{}};
-  const apple=/iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent||"");
-  // Instagram n'accepte pas de texte pré-rempli : on copie le message puis on ouvre les messages Instagram.
-  const insta=async()=>{await copy(msg,"insta");setInfo("Message copié : colle-le dans ta conversation ou ta story Instagram.");setTimeout(()=>setInfo(""),5000);window.open("https://www.instagram.com/direct/inbox/","_blank","noopener");};
-  const apps=[
-    {nom:"WhatsApp",bg:"#25D366",fg:"#fff",href:`https://wa.me/?text=${encodeURIComponent(msg)}`},
-    {nom:"Instagram",bg:"linear-gradient(45deg,#f9ce34,#ee2a7b,#6228d7)",fg:"#fff",onClick:insta},
-    {nom:"Snapchat",bg:"#FFFC00",fg:"#111",href:`https://www.snapchat.com/scan?attachmentUrl=${encodeURIComponent(link)}`},
-    {nom:"SMS",bg:"#34C759",fg:"#fff",href:`sms:${apple?"&":"?"}body=${encodeURIComponent(msg)}`},
-    {nom:"E-mail",bg:C.text,fg:C.surface,href:`mailto:?subject=${encodeURIComponent("10 € de réduction sur ton S2 MyFlashcard")}&body=${encodeURIComponent(msg)}`},
-  ];
-  const appStyle=a=>({fontFamily:font,fontSize:12.5,fontWeight:600,padding:"10px 6px",borderRadius:10,border:"none",cursor:"pointer",background:a.bg,color:a.fg,textAlign:"center",textDecoration:"none",display:"block"});
+  const partager=async()=>{try{await navigator.share({title:"MyFlashcard",text:ambMessage(code)});}catch{}};
   return <div>
-    {natif&&<Btn fill full onClick={partager} style={{fontSize:14,padding:"12px"}}>Partager mon code…</Btn>}
-    <p style={{fontFamily:font,fontSize:11.5,color:C.textLt,margin:natif?"12px 0 8px":"0 0 8px",textAlign:"center"}}>{natif?"ou directement sur":"Partager sur"}</p>
-    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(92px,1fr))",gap:8,marginBottom:info?6:18}}>
-      {apps.map(a=>a.href
-        ?<a key={a.nom} href={a.href} target="_blank" rel="noopener noreferrer" style={appStyle(a)}>{a.nom}</a>
-        :<button key={a.nom} onClick={a.onClick} style={appStyle(a)}>{a.nom}</button>)}
-    </div>
-    {info&&<p style={{fontSize:12,color:C.good,margin:"0 0 14px",textAlign:"center"}}>{info}</p>}
+    {natif&&<div style={{marginBottom:18}}><Btn fill full onClick={partager} style={{fontSize:14,padding:"12px"}}>Partager mon code…</Btn></div>}
     <Lbl>Ton code promo</Lbl>
     <div style={{...box,fontFamily:mono,fontSize:20,letterSpacing:1,color:C.accent,textAlign:"center"}}>{codeAffiche(code)}</div>
     <Btn full onClick={()=>copy(codeAffiche(code),"code")}>{copied==="code"?"Copié ✓":"Copier mon code"}</Btn>
@@ -8878,10 +8858,6 @@ function CodePromoPartage({code}){
     <Lbl>Ton lien</Lbl>
     <div style={{...box,fontFamily:mono,fontSize:12.5,color:C.accent,wordBreak:"break-all"}}>{ambLink(code)}</div>
     <Btn full onClick={()=>copy(ambLink(code),"lien")}>{copied==="lien"?"Copié ✓":"Copier mon lien"}</Btn>
-    <div style={{height:14}}/>
-    <Lbl>Un message tout prêt</Lbl>
-    <div style={{...box,fontSize:13,lineHeight:1.55,color:C.textMed}}>{ambMessage(code)}</div>
-    <Btn full onClick={()=>copy(ambMessage(code),"msg")}>{copied==="msg"?"Copié ✓":"Copier le message"}</Btn>
   </div>;
 }
 // Espace de l'ambassadeur (dans les réglages) : lien, code, message prêt et compteurs en direct.
@@ -8891,7 +8867,6 @@ function AmbassadorSpace(){
   if(!d)return null;
   const eur=c=>`${(c/100).toLocaleString("fr-FR",{maximumFractionDigits:2})} €`;
   const link=ambLink(d.code);
-  const message=ambMessage(d.code);
   const copy=async(txt,k)=>{try{await navigator.clipboard.writeText(txt);setCopied(k);setTimeout(()=>setCopied(""),1800);}catch{}};
   const box={background:C.bg,borderRadius:8,padding:"10px 12px",margin:"0 0 8px"};
   return <SettingsSection title="🤝 Mon espace ambassadeur">
@@ -8907,10 +8882,7 @@ function AmbassadorSpace(){
     <div style={{height:14}}/>
     <Lbl>Ton code (pour le dire à l'oral)</Lbl>
     <div style={{...box,fontFamily:mono,fontSize:14,color:C.accent}}>{codeAffiche(d.code)}</div>
-    <div style={{height:6}}/>
-    <Lbl>Un message tout prêt</Lbl>
-    <div style={{...box,fontSize:13,lineHeight:1.55,color:C.textMed}}>{message}</div>
-    <Btn small onClick={()=>copy(message,"msg")}>{copied==="msg"?"Copié ✓":"Copier le message"}</Btn>
+    <Btn small onClick={()=>copy(codeAffiche(d.code),"code")}>{copied==="code"?"Copié ✓":"Copier mon code"}</Btn>
     </div>
   </SettingsSection>;
 }
@@ -8958,11 +8930,8 @@ function AmbassadorModal({onClose,start}){
       <CodePromoChooser onCreated={c=>{setCode(c);setStep("done");}}/>
       <button onClick={()=>setStep("invite")} style={{...quiet,marginTop:10}}>← Retour</button>
     </div>}
-    {info&&step==="done"&&<div>
-      <p style={{fontSize:32,margin:"0 0 8px",textAlign:"center"}} aria-hidden="true">✅</p>
-      <p style={{fontFamily:serif,fontSize:20,margin:"0 0 12px",textAlign:"center"}}>Tu es ambassadeur</p>
+    {info&&step==="done"&&<div style={{paddingTop:22}}>
       <CodePromoPartage code={code}/>
-      <div style={{marginTop:16}}><Btn fill full onClick={onClose}>Compris</Btn></div>
     </div>}
   </Modal>;
 }
