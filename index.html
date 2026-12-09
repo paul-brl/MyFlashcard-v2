@@ -2111,7 +2111,7 @@ const idbClear=async store=>{
 // déposé à côté de index.html. Les onglets déjà ouverts comparent régulièrement
 // leur propre version à celle du serveur : si elles diffèrent, un bandeau discret
 // propose de recharger — sans jamais interrompre une carte en cours.
-const APP_VERSION="2026-11-29-biophys2-titres";
+const APP_VERSION="2026-12-10-ambassadeurs-s2";
 const VERSION_CHECK_MS=5*60*1000; // toutes les 5 minutes, + à chaque retour sur l'onglet
 // ─── Reprise de session de révision ───────────────────────────────────────────
 // La progression de chaque carte part déjà en base à la notation. Ce qui manquait,
@@ -2843,7 +2843,7 @@ const PARRAIN_S2_PRICE = 89;   // prix du S2 pour un compte parrainé (doit rest
 // matière, encart des packs, écrans de semestre verrouillé. Rien n'est supprimé
 // pour autant — le plan reste dans PLANS et son lien Stripe est intact ; il
 // suffit de le retirer de cette liste pour le remettre en vitrine.
-const HIDDEN_PLAN_IDS = ["sem2","both","g-anatomie","g-physio","g-medic","g-ssh"];
+const HIDDEN_PLAN_IDS = ["both","g-anatomie","g-physio","g-medic","g-ssh"];   // S2 en vente (précommande) depuis le 10/12/2026
 // Précommande du S2 (décidée le 09/12/2026) : l'accès ouvre le lundi 21 décembre 2026. Avant, l'onglet S2
 // n'affiche que l'annonce, sans révision possible. Date reprise dans les CGV (articles 2 et 3) : changer les deux ensemble.
 const S2_OUVERTURE=new Date("2026-12-21T00:00:00+01:00");
@@ -6197,7 +6197,7 @@ function UpgradeModal({currentPlanId,username,onClose,promo,focusGroup,fullGroup
       ?<button onClick={()=>handlePay(plan)} disabled={!!redirectingTo} style={{fontFamily:font,fontSize:11,fontWeight:600,padding:"7px 14px",cursor:redirectingTo?"wait":"pointer",borderRadius:6,border:`1.5px solid ${C.accent}`,background:isRedirect?C.accent:C.accentBg,color:isRedirect?"var(--c-onSolid)":C.accent,whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:6,transition:"all 0.2s"}}>{isRedirect?<><span style={{display:"inline-block",animation:"spin 0.8s linear infinite"}}>↻</span> Redirection...</>:<>Payer {promo?promoLabel(plan.price):plan.price} &rarr;</>}</button>
       :<SoonButton small/>)}{isCurrent&&<span style={{fontSize:11,color:C.accent,fontWeight:500}}>{plan.id==="both"?"—":"Actif"}</span>}</div></div>;};
   return <Modal onClose={onClose} width={520}>
-    <p style={{fontFamily:serif,fontSize:22,margin:"0 0 4px"}}>"Les offres MyFlashCard"</p>
+    <p style={{fontFamily:serif,fontSize:22,margin:"0 0 4px"}}>Les offres MyFlashCard</p>
     <p style={{fontSize:13,color:C.textMed,margin:"0 0 16px"}}>Ton offre actuelle : <strong>{PLANS.find(p=>p.id===currentPlanId)?.label||"Accès gratuit"}</strong></p>
     {promo&&<div style={{background:C.impBg,border:`1.5px solid ${C.imp}`,borderRadius:10,padding:"12px 14px",marginBottom:16,display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
       <div style={{minWidth:0,flex:"1 1 200px"}}>
@@ -8752,7 +8752,7 @@ function CallRequestModal({currentUser,settings,onSaveSettings,onClose,track}){
 // ─── Programme ambassadeurs : fenêtre d'invitation ───────────────────────────
 // Tant que AMBASSADEURS_ENABLED est false, personne ne la voit sauf avec ?ambassadeur=1 (test).
 // Passer à true quand Paul a validé le programme.
-const AMBASSADEURS_ENABLED = false;
+const AMBASSADEURS_ENABLED = true;   // lancé le 10/12/2026
 const AMB_BASE_URL = "https://myflashcard.fr/";
 const ambRpc = async (name, body) => {
   try{
