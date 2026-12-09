@@ -1469,6 +1469,17 @@ const supa = {
   _dmMissing: (status,t) => status===404||/does not exist|42P01|PGRST205/i.test(t||""),
   // Version légère (sans le texte des messages) : sert aux pastilles de non-lus
   // et à la liste des conversations de l'administrateur.
+  // Accusés de lecture (10/12/2026) : dates de lecture gardées par compte, pour tous les appareils.
+  getLectures: async () => {
+    try{
+      const r=await fetch(`${SUPA_URL}/rest/v1/lectures?select=cle,lu_jusqu_a`,{headers:H});
+      if(!r.ok) return null;            // table absente : on reste sur le navigateur seul
+      return await r.json();
+    }catch{ return null; }
+  },
+  marquerLu: async (cle, iso) => {
+    try{ await fetch(`${SUPA_URL}/rest/v1/rpc/marquer_lu`,{method:"POST",headers:H,body:JSON.stringify({p_cle:cle,p_date:iso})}); }catch{}
+  },
   getDmMeta: async (studentId) => {
     // Administrateur : la liste des conversations est calculée par la base
     // (une ligne par étudiant). On la remet ici sous la même forme que les
@@ -2111,7 +2122,7 @@ const idbClear=async store=>{
 // déposé à côté de index.html. Les onglets déjà ouverts comparent régulièrement
 // leur propre version à celle du serveur : si elles diffèrent, un bandeau discret
 // propose de recharger — sans jamais interrompre une carte en cours.
-const APP_VERSION="2026-12-10-message-partage";
+const APP_VERSION="2026-12-10-lectures";
 const VERSION_CHECK_MS=5*60*1000; // toutes les 5 minutes, + à chaque retour sur l'onglet
 // ─── Reprise de session de révision ───────────────────────────────────────────
 // La progression de chaque carte part déjà en base à la notation. Ce qui manquait,
@@ -2265,9 +2276,32 @@ const isCourseAccessible = (groupId, num, userGroups, fullGroups) => {
 // l'étudiant, et nulle part ailleurs. Rien n'est écrit en base, donc personne —
 // ni les autres étudiants, ni l'administrateur — ne peut savoir si un message a
 // été lu, ni par qui. La pastille est une information privée.
+// ─── Accusés de lecture ──────────────────────────────────────────────────────
+// La date du dernier message lu est gardée dans le navigateur ET sur le serveur
+// (table lectures). On retient la plus récente des deux : lu sur le téléphone,
+// la pastille ne revient plus sur l'ordinateur. Rechargé au plus toutes les 20 s.
+let LECTURES={}, LECTURES_AT=0, LECTURES_P=null, LECTURES_UID=null;
+const isoMax=(a,b)=>(Date.parse(b||"")||0)>(Date.parse(a||"")||0)?(b||""):(a||"");
+const chargerLectures=()=>{
+  const uid=sbUserId();
+  if(!uid)return Promise.resolve();
+  if(uid!==LECTURES_UID){ LECTURES={}; LECTURES_P=null; LECTURES_UID=uid; }   // autre compte dans le même onglet
+  if(LECTURES_P&&Date.now()-LECTURES_AT<20000)return LECTURES_P;
+  LECTURES_AT=Date.now();
+  LECTURES_P=supa.getLectures().then(r=>{ if(Array.isArray(r)&&uid===sbUserId()){ const m={}; r.forEach(x=>{m[x.cle]=x.lu_jusqu_a;}); LECTURES=m; } });
+  return LECTURES_P;
+};
+const luServeur=cle=>LECTURES_UID===sbUserId()?(LECTURES[cle]||""):"";
+// Enregistre une lecture sur le serveur, seulement si elle fait avancer la date.
+const marquerLuServeur=(cle,iso)=>{
+  if(!iso||!sbUserId()||LECTURES_UID!==sbUserId())return;   // lectures du compte pas encore chargées : le navigateur suffit
+  if((Date.parse(iso)||0)<=(Date.parse(luServeur(cle))||0))return;
+  LECTURES={...LECTURES,[cle]:iso};
+  supa.marquerLu(cle,iso);
+};
 const forumSeenKey = u => `mfc-forum-seen-${u}`;
-const getForumSeen = u => { try { return localStorage.getItem(forumSeenKey(u)) || ""; } catch { return ""; } };
-const setForumSeen = (u, iso) => { try { if (iso) localStorage.setItem(forumSeenKey(u), iso); } catch {} };
+const getForumSeen = u => { let v=""; try { v=localStorage.getItem(forumSeenKey(u)) || ""; } catch {} return isoMax(v, luServeur("forum")); };
+const setForumSeen = (u, iso) => { try { if (iso) localStorage.setItem(forumSeenKey(u), iso); } catch {} marquerLuServeur("forum", iso); };
 // Date du message le plus récent écrit par quelqu'un d'autre que soi.
 // Les vues publiques ne renvoient plus l'e-mail : on reconnaît ses propres
 // messages à l'identifiant Auth, jamais au nom d'utilisateur.
@@ -7454,16 +7488,22 @@ const dmTs=iso=>{ const t=Date.parse(iso||""); return isNaN(t)?0:t; };
 const dmSeenKey=u=>`mfc-dm-seen-${u}`;
 const dmAdminSeenKey=u=>`mfc-dm-adminseen-${u}`;
 const dmNotify=()=>{ try{ window.dispatchEvent(new CustomEvent("mfc-dm-read")); }catch{} };
-const getDmSeen=u=>{ try{ return localStorage.getItem(dmSeenKey(u))||""; }catch{ return ""; } };
+const getDmSeen=u=>{ let v=""; try{ v=localStorage.getItem(dmSeenKey(u))||""; }catch{} return isoMax(v,luServeur("dm")); };
 const setDmSeen=(u,iso)=>{
   if(!u||!iso)return;
-  if(dmTs(iso)>dmTs(getDmSeen(u))){ try{ localStorage.setItem(dmSeenKey(u),iso); }catch{} dmNotify(); }
+  if(dmTs(iso)>dmTs(getDmSeen(u))){ try{ localStorage.setItem(dmSeenKey(u),iso); }catch{} marquerLuServeur("dm",iso); dmNotify(); }
 };
-const getDmAdminSeen=u=>{ try{ const v=localStorage.getItem(dmAdminSeenKey(u)); return v?JSON.parse(v):null; }catch{ return null; } };
+const getDmAdminSeen=u=>{
+  let m=null; try{ const v=localStorage.getItem(dmAdminSeenKey(u)); m=v?JSON.parse(v):null; }catch{}
+  if(!m)return null;
+  // Conversations lues sur un autre appareil : clé « dm:<id de l'étudiant> » sur le serveur.
+  Object.keys(LECTURES).forEach(k=>{ if(k.startsWith("dm:")){ const id=k.slice(3); m[id]=isoMax(m[id],LECTURES[k]); } });
+  return m;
+};
 const markDmAdminSeen=(u,studentId,iso)=>{
   if(!u||!studentId||!iso)return;
   const m=getDmAdminSeen(u)||{__base:new Date().toISOString()};
-  if(dmTs(iso)>dmTs(m[studentId])){ m[studentId]=iso; try{ localStorage.setItem(dmAdminSeenKey(u),JSON.stringify(m)); }catch{} dmNotify(); }
+  if(dmTs(iso)>dmTs(m[studentId])){ m[studentId]=iso; try{ localStorage.setItem(dmAdminSeenKey(u),JSON.stringify(m)); }catch{} marquerLuServeur("dm:"+studentId,iso); dmNotify(); }
 };
 // Messages non lus. Étudiant : messages de l'équipe. Administrateur : messages
 // d'étudiants, détaillés conversation par conversation.
@@ -7509,6 +7549,7 @@ function useDmUnread(role,username){
   const refresh=useCallback(async()=>{
     if(!username)return;
     const uid=sbUserId(); if(!uid)return;
+    await chargerLectures();
     const res=await supa.getDmMeta(role==="admin"?null:uid);
     if(res==="missing"){ rowsRef.current="missing"; setSt({total:0,by:{},rows:"missing"}); return; }
     if(!Array.isArray(res))return; // coupure réseau : on garde l'état précédent
@@ -9838,7 +9879,9 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
   const ambEligible=(ambAsk||ambTest||(AMBASSADEURS_ENABLED&&!isAdmin&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble"&&!showNews&&!newsAtOpen&&!callOpen));
   useEffect(()=>{
     if(!ambEligible)return;
-    if(ambAsk||ambTest){setAmbOpen(true);return;}   // mode test : la fenêtre revient à chaque rechargement
+    // Mode test : la fenêtre revient à chaque rechargement, sauf si le compte a déjà son code
+    // (la fenêtre de partage ne s'ouvre alors que par « Partager » ou juste après la création du code).
+    if(ambAsk||ambTest){let off=false;ambRpc("ma_invitation_ambassadeur").then(r=>{if(off)return;if(r.ok&&r.data&&r.data.ambassadeur)setAmbDone(true);else setAmbOpen(true);});return()=>{off=true;};}
     let off=false;
     ambRpc("ma_invitation_ambassadeur").then(r=>{if(off)return;if(r.ok&&r.data&&!r.data.reponse&&!r.data.ambassadeur)setAmbOpen(true);else setAmbDone(true);});
     return()=>{off=true;};
@@ -9884,6 +9927,7 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
   const dm=useDmUnread(currentUser.role,currentUser.username);
   const [forumLatest,setForumLatest]=useState("");
   const refreshForumUnread=useCallback(async()=>{
+    await chargerLectures();
     const meta=await supa.getForumMeta();
     if(!Array.isArray(meta))return;
     const latest=latestOtherPost(meta,sbUserId());
