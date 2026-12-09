@@ -9806,8 +9806,10 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
   const ambAsk=new URLSearchParams(location.search).has("ambassadeur");
   const [ambOpen,setAmbOpen]=useState(false);
   // Bandeau d'accueil « Génère un code promo » (09/12/2026) : PASS Grenoble, même drapeau que le programme.
-  // ?ambassadeur=1 l'affiche aussi aux administrateurs, pour tester.
-  const ambVisible=(ambAsk||(AMBASSADEURS_ENABLED&&!isAdmin))&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble";
+  // ?ambassadeur=1 l'affiche aussi aux administrateurs, pour tester. Retenu pour l'onglet : la fenêtre d'invitation
+  // retire le paramètre de l'adresse en se fermant, le bandeau doit rester.
+  const [ambTest]=useState(()=>{try{if(new URLSearchParams(location.search).has("ambassadeur"))sessionStorage.setItem("mfc_amb_test","1");return sessionStorage.getItem("mfc_amb_test")==="1";}catch{return ambAsk;}});
+  const ambVisible=(ambTest||(AMBASSADEURS_ENABLED&&!isAdmin))&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble";
   const [monCode,setMonCode]=useState(null),[codeModal,setCodeModal]=useState(false); // null = pas encore lu, "" = pas de code
   const lireMonCode=()=>ambRpc("ma_invitation_ambassadeur").then(r=>{if(r.ok&&r.data)setMonCode(r.data.code||"");});
   useEffect(()=>{if(ambVisible)lireMonCode();},[ambVisible]);   // eslint-disable-line
