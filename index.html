@@ -9813,10 +9813,10 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
   const [monCode,setMonCode]=useState(null),[codeModal,setCodeModal]=useState(false); // null = pas encore lu, "" = pas de code
   const lireMonCode=()=>ambRpc("ma_invitation_ambassadeur").then(r=>{if(r.ok&&r.data)setMonCode(r.data.code||"");});
   useEffect(()=>{if(ambVisible)lireMonCode();},[ambVisible]);   // eslint-disable-line
-  const ambEligible=(ambAsk||(AMBASSADEURS_ENABLED&&!isAdmin&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble"&&!showNews&&!newsAtOpen&&!callOpen));
+  const ambEligible=(ambAsk||ambTest||(AMBASSADEURS_ENABLED&&!isAdmin&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble"&&!showNews&&!newsAtOpen&&!callOpen));
   useEffect(()=>{
     if(!ambEligible)return;
-    if(ambAsk){setAmbOpen(true);return;}
+    if(ambAsk||ambTest){setAmbOpen(true);return;}   // mode test : la fenêtre revient à chaque rechargement
     let off=false;
     ambRpc("ma_invitation_ambassadeur").then(r=>{if(!off&&r.ok&&r.data&&!r.data.reponse&&!r.data.ambassadeur)setAmbOpen(true);});
     return()=>{off=true;};
