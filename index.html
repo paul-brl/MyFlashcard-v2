@@ -2844,6 +2844,11 @@ const PARRAIN_S2_PRICE = 89;   // prix du S2 pour un compte parrainé (doit rest
 // pour autant — le plan reste dans PLANS et son lien Stripe est intact ; il
 // suffit de le retirer de cette liste pour le remettre en vitrine.
 const HIDDEN_PLAN_IDS = ["sem2","both","g-anatomie","g-physio","g-medic","g-ssh"];
+// Précommande du S2 (décidée le 09/12/2026) : l'accès ouvre le lundi 21 décembre 2026, les matières arrivent
+// ensuite au fil des cours. Date reprise dans les CGV (articles 2 et 3) : changer les deux ensemble.
+const S2_OUVERTURE=new Date("2026-12-21T00:00:00+01:00");
+const S2_OUVERTURE_TXT="lundi 21 décembre 2026";
+const s2Precommande=()=>Date.now()<S2_OUVERTURE.getTime();
 const isPlanOffered = id => !HIDDEN_PLAN_IDS.includes(id);
 const semPlanId = sem => sem===2?"sem2":"sem1";
 const isSemOffered = sem => isPlanOffered(semPlanId(sem));
@@ -6183,7 +6188,7 @@ function UpgradeModal({currentPlanId,username,onClose,promo,focusGroup,fullGroup
       window.location.href=d.url;
     }catch(e){ setPayErr("Le paiement n'a pas pu démarrer. Réessaie dans un instant."); setRedirectingTo(null); }
   };
-  const PlanRow=({plan})=>{const isCurrent=plan.id===currentPlanId||(isPlanOffered(plan.id)&&!planBuyable(plan,currentPlanId,fullGroups)),isRedirect=redirectingTo===plan.id;return<div style={{border:`1.5px solid ${isCurrent?C.accent:C.border}`,borderRadius:10,padding:"14px 18px",background:isCurrent?C.accentBg:C.surface,display:"flex",justifyContent:"space-between",alignItems:"center",opacity:redirectingTo&&!isRedirect?0.4:1,transition:"opacity 0.2s",marginBottom:8}}><div><div style={{display:"flex",alignItems:"center",gap:8,marginBottom:3}}><p style={{fontFamily:serif,fontSize:14,margin:0,color:isCurrent?C.accent:C.text}}>{plan.label}</p>{isCurrent&&<Tag color={C.accent} bg={C.accentBg} small>{plan.id===currentPlanId?"Ton offre":plan.id==="both"?"Non cumulable":"Déjà inclus"}</Tag>}{!isCurrent&&promo&&isPayablePrice(plan.price)&&<Tag color={C.imp} bg={C.impBg} small>−20 %</Tag>}</div><p style={{fontSize:11,color:C.textMed,margin:0}}>{plan.desc}</p></div><div style={{textAlign:"right",flexShrink:0,marginLeft:16}}><div style={{marginBottom:6}}><PriceTag price={plan.price} promo={promo}/></div>{!isCurrent&&(PURCHASES_ENABLED
+  const PlanRow=({plan})=>{const isCurrent=plan.id===currentPlanId||(isPlanOffered(plan.id)&&!planBuyable(plan,currentPlanId,fullGroups)),isRedirect=redirectingTo===plan.id;return<div style={{border:`1.5px solid ${isCurrent?C.accent:C.border}`,borderRadius:10,padding:"14px 18px",background:isCurrent?C.accentBg:C.surface,display:"flex",justifyContent:"space-between",alignItems:"center",opacity:redirectingTo&&!isRedirect?0.4:1,transition:"opacity 0.2s",marginBottom:8}}><div><div style={{display:"flex",alignItems:"center",gap:8,marginBottom:3}}><p style={{fontFamily:serif,fontSize:14,margin:0,color:isCurrent?C.accent:C.text}}>{plan.label}</p>{isCurrent&&<Tag color={C.accent} bg={C.accentBg} small>{plan.id===currentPlanId?"Ton offre":plan.id==="both"?"Non cumulable":"Déjà inclus"}</Tag>}{!isCurrent&&promo&&isPayablePrice(plan.price)&&<Tag color={C.imp} bg={C.impBg} small>−20 %</Tag>}</div><p style={{fontSize:11,color:C.textMed,margin:0}}>{plan.desc}</p>{["sem2","both"].includes(plan.id)&&s2Precommande()&&<p style={{fontSize:11,color:C.imp,fontWeight:600,margin:"3px 0 0"}}>Précommande · Accès à partir du {S2_OUVERTURE_TXT}</p>}</div><div style={{textAlign:"right",flexShrink:0,marginLeft:16}}><div style={{marginBottom:6}}><PriceTag price={plan.price} promo={promo}/></div>{!isCurrent&&(PURCHASES_ENABLED
       ?<button onClick={()=>handlePay(plan)} disabled={!!redirectingTo} style={{fontFamily:font,fontSize:11,fontWeight:600,padding:"7px 14px",cursor:redirectingTo?"wait":"pointer",borderRadius:6,border:`1.5px solid ${C.accent}`,background:isRedirect?C.accent:C.accentBg,color:isRedirect?"var(--c-onSolid)":C.accent,whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:6,transition:"all 0.2s"}}>{isRedirect?<><span style={{display:"inline-block",animation:"spin 0.8s linear infinite"}}>↻</span> Redirection...</>:<>Payer {promo?promoLabel(plan.price):plan.price} &rarr;</>}</button>
       :<SoonButton small/>)}{isCurrent&&<span style={{fontSize:11,color:C.accent,fontWeight:500}}>{plan.id==="both"?"—":"Actif"}</span>}</div></div>;};
   return <Modal onClose={onClose} width={520}>
@@ -6222,6 +6227,7 @@ function UpgradeModal({currentPlanId,username,onClose,promo,focusGroup,fullGroup
             {codeMsg&&<p style={{fontSize:12,color:C.again,margin:"6px 0 0"}}>{codeMsg}</p>}
           </div>}
           {aPayeS1&&confirmPlan.id==="sem2"&&<span>Tu as déjà pris le S1 : pas de code promo pour toi, mais tu peux partager le tien (Réglages) et te faire rembourser une partie de ton S2.</span>}
+          {["sem2","both"].includes(confirmPlan.id)&&s2Precommande()&&<span style={{background:C.impBg,color:C.text,borderRadius:6,padding:"8px 10px",margin:"4px 0"}}><strong>Précommande.</strong> Ton accès au S2 ouvre le <strong>{S2_OUVERTURE_TXT}</strong>. Les matières s'ajoutent ensuite au fil des cours du S2.</span>}
           <span>Accès jusqu'au <strong>{academicEndLabel()}</strong>, fin de l'année universitaire.</span>
           <span><strong>Paiement unique.</strong> Aucune reconduction automatique, rien à résilier.</span>
           <span>Droit de rétractation de 14 jours à compter du paiement.</span>
@@ -10116,6 +10122,10 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
           </div>
         </div>
       )}
+      {activeTab==="sem2"&&s2Precommande()&&<div style={{background:C.impBg,border:`1px solid ${C.imp}`,borderRadius:10,padding:"12px 16px",marginBottom:18}}>
+        <p style={{fontSize:13.5,fontWeight:600,color:C.text,margin:"0 0 2px"}}>{tabHasAccess&&!isAdmin?"Ton S2 est réservé":"Le S2 arrive bientôt"}</p>
+        <p style={{fontSize:12.5,color:C.textMed,margin:0,lineHeight:1.55}}>Ouverture le <b style={{color:C.text}}>{S2_OUVERTURE_TXT}</b>. Les matières s'ajoutent ensuite au fil des cours du S2.</p>
+      </div>}
       {!isAdmin&&isSemTab&&<ModeSwitcher mode={studyMode} onChange={onChangeMode} onExplain={id=>setShowMethod(id)} counts={modeCounts}/>}
       {(isAdmin||(studyMode==="anki"&&isSemTab))&&<div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:12,padding:"20px 22px",marginBottom:24}}>
         <p style={{fontFamily:serif,fontSize:18,margin:"0 0 6px"}}>Toutes tes cartes à revoir</p>
