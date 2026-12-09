@@ -8632,6 +8632,9 @@ function CountChips({c,onPick}){
 // ─── Fenêtre « Nouveautés » ──────────────────────────────────────────────────
 // Montrée une seule fois à chaque étudiant (settings.newsSeen !== NEWS_ID).
 // Changer NEWS_ID (et le texte) pour annoncer une prochaine mise à jour.
+// 10/12/2026 : plus aucune fenêtre ne s'ouvre seule (nouveautés PASS et odonto, proposition d'appel), quoi que
+// l'étudiant ait déjà vu. Seule la fenêtre de parrainage reste, puis l'acceptation des CGU/CGV. Repasser à true pour les rétablir.
+const POPUPS_AUTO=false;
 const NEWS_ID="2026-11-schemas";
 // Mémoire des pop-ups (Nouveautés, appel) : une clé par utilisateur, et non plus un réglage
 // commun à tout le navigateur. Au premier passage, on reprend les anciens réglages.
@@ -9804,16 +9807,16 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
   const [explain,setExplain]=useState(null);
   const [popups,setPopups]=useState(()=>readPopups(currentUser.username,settings));
   const savePopups=patch=>setPopups(writePopups(currentUser.username,patch));
-  const [showNews,setShowNews]=useState(()=>popups.newsSeen!==NEWS_ID);
+  const [showNews,setShowNews]=useState(()=>POPUPS_AUTO&&popups.newsSeen!==NEWS_ID);
   // Un seul pop-up par visite : si « Nouveautés » s'affiche, la fenêtre d'appel attend la prochaine visite.
-  const [newsAtOpen]=useState(()=>popups.newsSeen!==NEWS_ID||(currentUser?.cursus===CURSUS_LYON&&popups.newsOdontoSeen!==NEWS_ODONTO_ID));
+  const [newsAtOpen]=useState(()=>POPUPS_AUTO&&(popups.newsSeen!==NEWS_ID||(currentUser?.cursus===CURSUS_LYON&&popups.newsOdontoSeen!==NEWS_ODONTO_ID)));
   const closeNews=()=>{setShowNews(false);savePopups({newsSeen:NEWS_ID});};
   // Fenêtre « appel avec un P2 » : PASS Grenoble, avant le concours, une fois la fenêtre Nouveautés fermée.
   const [callOpen,setCallOpen]=useState(false);
   const callPrompt=popups.callPrompt;
   // Lien « ?appel=1 » (message d'annulation) : rouvre la demande d'appel, même après « Non merci ».
   const callAsk=new URLSearchParams(location.search).has("appel");
-  const callEligible=!showNews&&(callAsk||!newsAtOpen)&&Date.now()<CALL_END_MS&&(callAsk||(!isAdmin&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble"
+  const callEligible=!showNews&&(callAsk||!newsAtOpen)&&Date.now()<CALL_END_MS&&(callAsk||(POPUPS_AUTO&&!isAdmin&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble"
     &&!(callPrompt&&(callPrompt.s==="no"||callPrompt.s==="done"||(callPrompt.s==="later"&&Date.now()<(callPrompt.until||0))))));
   useEffect(()=>{
     if(!callEligible)return;
@@ -9846,7 +9849,7 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
   const ambBusy=ambWanted&&(!ambDone||ambOpen);
   useEffect(()=>{window.__mfcAmbBusy=ambBusy;window.dispatchEvent(new CustomEvent("mfc-amb-busy",{detail:ambBusy}));},[ambBusy]);
   useEffect(()=>()=>{window.__mfcAmbBusy=false;window.dispatchEvent(new CustomEvent("mfc-amb-busy",{detail:false}));},[]);
-  const [showNewsOdonto,setShowNewsOdonto]=useState(()=>currentUser?.cursus===CURSUS_LYON&&popups.newsOdontoSeen!==NEWS_ODONTO_ID);
+  const [showNewsOdonto,setShowNewsOdonto]=useState(()=>POPUPS_AUTO&&currentUser?.cursus===CURSUS_LYON&&popups.newsOdontoSeen!==NEWS_ODONTO_ID);
   const closeNewsOdonto=()=>{setShowNewsOdonto(false);savePopups({newsOdontoSeen:NEWS_ODONTO_ID});};
   const [explainDont,setExplainDont]=useState(false);
   const [explainSaved,setExplainSaved]=useState(false);
@@ -10079,9 +10082,11 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
   }
   const tabHasAccess=hasTabAccess(TABS.find(t=>t.id===activeTab));
   // Avant l'ouverture du S2, ses onglets (flashcards, cours, schémas) n'affichent que l'annonce. Les administrateurs voient tout.
-  const s2Ferme=tabSem===2&&s2Precommande()&&!isAdmin;
+  // Semestre de l'onglet calculé ici : tabSem (plus haut) est évalué avant que activeTab existe et vaut toujours undefined.
+  const ongletS2=TABS.find(t=>t.id===activeTab)?.sem===2;
+  const s2Ferme=ongletS2&&s2Precommande()&&!isAdmin;
   // Méthodes de révision et « Toutes tes cartes à revoir » : rien à réviser sur le S2 tant qu'il est fermé ou pas acheté.
-  const s2SansRevision=tabSem===2&&!isAdmin&&(s2Precommande()||!tabHasAccess);
+  const s2SansRevision=ongletS2&&!isAdmin&&(s2Precommande()||!tabHasAccess);
   return <div style={{fontFamily:font,background:C.bg,minHeight:"100vh",color:C.text,paddingTop:paymentStatus?56:0}}>
     <PaymentBanner status={paymentStatus} onClose={onClosePaymentBanner}/>
     <div style={{position:"sticky",top:0,zIndex:20}}>
