@@ -6133,8 +6133,9 @@ function UpgradeModal({currentPlanId,username,onClose,promo,focusGroup,fullGroup
   const [confirmPlan,setConfirmPlan]=useState(null),[cgvOk,setCgvOk]=useState(false),[payErr,setPayErr]=useState("");
   const handlePay=plan=>{setConfirmPlan(plan);setCgvOk(false);setPayErr("");};
   // Compte parrainé (programme ambassadeurs) : le S2 est à 79 €. Le serveur (create-checkout) recalcule et fait foi.
+  // Un compte qui a payé le S1 ne peut être parrainé par personne (règle du 09/12/2026) : prix normal.
   const [parrain,setParrain]=useState(false);
-  useEffect(()=>{let off=false;supa.getAccount(username).then(a=>{if(!off)setParrain(!!(a&&a.parrain));}).catch(()=>{});return()=>{off=true;};},[username]);
+  useEffect(()=>{let off=false;Promise.all([supa.getAccount(username),ambRpc("ma_invitation_ambassadeur")]).then(([a,r])=>{if(!off)setParrain(!!(a&&a.parrain)&&!(r.ok&&r.data&&r.data.a_paye_s1));}).catch(()=>{});return()=>{off=true;};},[username]);
   const priceOf=plan=>parrain&&plan.id==="sem2"?`${PARRAIN_S2_PRICE} €`:(promo&&isPayablePrice(plan.price)?promoLabel(plan.price):plan.price);
   const startCheckout=async()=>{
     if(!confirmPlan||!cgvOk||redirectingTo)return;
@@ -8786,7 +8787,7 @@ function AmbassadorModal({onClose}){
     </div>}
     {info&&step==="how"&&<div>
       <p style={{fontFamily:serif,fontSize:20,margin:"0 0 16px"}}>Comment ça marche</p>
-      {[["Partage ton lien (ou ton code) à des amis P1 : message, story, groupe de promo."],["Ton ami crée son compte avec ton lien (ou en entrant ton code à l'inscription). Son compte reste lié à toi, il n'a plus besoin du lien ensuite, et il voit son S2 à 79 €. Seuls les nouveaux comptes comptent."],["À la date de calcul (on te prévient avant), on compte tes amis qui ont payé et on te rembourse sur ton S2, jusqu'à 100 %."]].map((t,i)=>
+      {[["Partage ton lien (ou ton code) à des amis P1 : message, story, groupe de promo."],["Ton ami crée son compte avec ton lien (ou en entrant ton code à l'inscription). Son compte reste lié à toi, il n'a plus besoin du lien ensuite, et il voit son S2 à 79 €. Seuls les nouveaux comptes comptent, et pas ceux qui ont pris le S1."],["À la date de calcul (on te prévient avant), on compte tes amis qui ont payé et on te rembourse sur ton S2, jusqu'à 100 %."]].map((t,i)=>
         <div key={i} style={{display:"flex",gap:12,margin:"0 0 12px",fontSize:13.5,lineHeight:1.5,color:C.textMed}}><span style={{background:C.accent,color:"var(--c-onSolid)",borderRadius:"50%",width:22,height:22,flexShrink:0,textAlign:"center",lineHeight:"22px",fontSize:12,fontWeight:600}}>{i+1}</span><span>{t[0]}</span></div>)}
       <div style={{marginTop:16}}><Lbl>Ton prénom (affiché à tes amis)</Lbl><input value={prenom} onChange={e=>setPrenom(e.target.value)} placeholder="Ex. Léa" maxLength={40} style={iLine}/></div>
       {err&&<p style={{fontSize:12,color:C.again,margin:"10px 0 0"}}>{err}</p>}
