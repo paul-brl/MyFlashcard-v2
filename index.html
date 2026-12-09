@@ -369,6 +369,9 @@
     @media (max-width: 640px) {
       .mfc-planbar { align-items: stretch !important; }
       .mfc-planbtn { width: 100%; }
+      /* Bloc du code promo : sur sa propre ligne, sous le reste du bandeau */
+      .mfc-planpromo { order: 3; flex-basis: 100% !important; }
+      .mfc-planright { flex-basis: 100% !important; }
     }
 
     /* Zone de révision : la carte occupe toute la largeur utile sur mobile */
@@ -985,6 +988,24 @@ const supa = {
       const d=await r.json();
       return Array.isArray(d) && d.length>0;
     } catch { return null; }
+  },
+  // CGU et CGV : chaque document a sa version, une ligne de consents par acceptation.
+  hasAcceptedDoc: async (doc, version) => {
+    try {
+      const r=await fetch(`${SUPA_URL}/rest/v1/consents?select=id&doc_type=eq.${doc}&version=eq.${encodeURIComponent(version)}&limit=1`,{headers:H});
+      if(!r.ok) return null;
+      const d=await r.json();
+      return Array.isArray(d) && d.length>0;
+    } catch { return null; }
+  },
+  acceptDocs: async (docs) => {
+    try {
+      const r=await fetch(`${SUPA_URL}/rest/v1/consents`,{
+        method:"POST", headers:{...H,"Prefer":"return=minimal"},
+        body:JSON.stringify(docs.map(d=>({doc_type:d.doc,version:d.version,accepted:true}))),
+      });
+      return r.ok;
+    } catch { return false; }
   },
   acceptCgu: async (version) => {
     try {
@@ -4157,10 +4178,10 @@ const ClassSelector=React.memo(function ClassSelector({label,options,value,onCha
   return <div><Lbl>{label}</Lbl><div style={{display:"grid",gridTemplateColumns:columns==="auto"?"repeat(auto-fill,minmax(160px,1fr))":`repeat(${columns},1fr)`,gap:8,marginTop:8}}>{options.map(opt=>{const active=value===opt.value,col=opt.color||C.accent,bg=opt.bg||C.accentBg;return<button key={String(opt.value)} onClick={()=>onChange(opt.value)} style={{fontFamily:font,fontSize:12,fontWeight:active?600:400,padding:"10px 12px",cursor:"pointer",borderRadius:8,border:`2px solid ${active?col:C.border}`,background:active?bg:C.surface,color:active?col:C.textMed,textAlign:"left",lineHeight:1.4}} onMouseEnter={e=>{if(!active)e.currentTarget.style.borderColor=col;}} onMouseLeave={e=>{if(!active)e.currentTarget.style.borderColor=C.border;}}>{active&&<span style={{marginRight:6}}>✓</span>}{opt.label}</button>;})}</div></div>;
 });
 // ─── Footer ───────────────────────────────────────────────────────────────────
-const CGU_VERSION="13/09/2026";
+const CGU_VERSION="09/12/2026";   // 09/12/2026 : article 7 bis (code promo personnel)
 const MARKETING_VERSION="2026-09-13";
 const MARKETING_WORDING="J'accepte de recevoir par e-mail les actualités, nouveautés et offres de MyFlashCard.";
-const CGV_VERSION="15/09/2026";
+const CGV_VERSION="09/12/2026";   // 09/12/2026 : offre S2 et article 5 bis (codes promo et parrainage). Même valeur dans create-checkout.
 // 30 juin de l'année universitaire en cours : achat en septembre 2026 → 30 juin
 // 2027 ; achat en janvier 2027 → 30 juin 2027. Jamais une durée glissante.
 const academicEndDate=(d=new Date())=>new Date(d.getMonth()>=6?`${d.getFullYear()+1}-06-30T00:00:00`:`${d.getFullYear()}-06-30T00:00:00`);
@@ -4287,7 +4308,7 @@ function RegisterView({onRegister,onBack,accounts}){
     const t=setTimeout(async()=>{try{const {data}=await sb.rpc("verifier_code_ambassadeur",{p_code:c});if(alive)setParrainNom(data||"");}catch{if(alive)setParrainNom("");}},400);
     return()=>{alive=false;clearTimeout(t);};
   },[parrainCode]);
-  const handleSendCode=async()=>{setError("");if(!validateEmail(form.email)){setError("Adresse email invalide.");return;}if(!form.pseudo.trim()){setError("Choisis un pseudonyme.");return;}if(!validatePhone(form.phone)){setError("Numéro de téléphone invalide. Exemple : 06 12 34 56 78.");return;}if(!pwdState.ok){setError("Le mot de passe ne respecte pas les critères.");return;}if(form.password!==form.confirm){setError("Les mots de passe ne correspondent pas.");return;}if(accounts.find(a=>a.username===form.email.trim().toLowerCase())){setError("Cette adresse email est déjà utilisée.");return;}if(!cguOk){setError("Tu dois accepter les Conditions Générales d'Utilisation pour créer ton compte.");return;}setStep(2);
+  const handleSendCode=async()=>{setError("");if(!validateEmail(form.email)){setError("Adresse email invalide.");return;}if(!form.pseudo.trim()){setError("Choisis un pseudonyme.");return;}if(!validatePhone(form.phone)){setError("Numéro de téléphone invalide. Exemple : 06 12 34 56 78.");return;}if(!pwdState.ok){setError("Le mot de passe ne respecte pas les critères.");return;}if(form.password!==form.confirm){setError("Les mots de passe ne correspondent pas.");return;}if(accounts.find(a=>a.username===form.email.trim().toLowerCase())){setError("Cette adresse email est déjà utilisée.");return;}if(!cguOk){setError("Tu dois accepter les Conditions Générales d'Utilisation et de Vente pour créer ton compte.");return;}setStep(2);
   };
   const startCooldown=()=>{setResendCooldown(60);clearInterval(cooldownRef.current);cooldownRef.current=setInterval(()=>{setResendCooldown(v=>{if(v<=1){clearInterval(cooldownRef.current);return 0;}return v-1;});},1000);};
     const handleVerify=async()=>{
@@ -4306,6 +4327,8 @@ function RegisterView({onRegister,onBack,accounts}){
       savePseudoLocal(email,form.pseudo.trim().slice(0,PSEUDO_MAX));
       if(data.session){
         applySession(data.session);
+        // Le déclencheur d'inscription n'enregistre que les CGU : la CGV acceptée par la même case est ajoutée ici.
+        await supa.acceptDocs([{doc:"cgv",version:CGV_VERSION}]);
         onRegister({username:email,email,planId:"prerentree",groups:cursus===CURSUS_LYON?ODONTO_IDS:FREE_GROUP_IDS,cursus:cursus||"pass-grenoble",user_id:data.user?.id||null});
       } else {
         setStep(3); // confirmation par e-mail requise
@@ -4332,7 +4355,7 @@ function RegisterView({onRegister,onBack,accounts}){
         </div>}
         {step===1&&cursus&&<p style={{fontSize:12,color:C.textMed,margin:"0 0 14px",textAlign:"center"}}>{cursus===CURSUS_LYON?"🦷 2e année d'odontologie à Lyon":"🩺 PASS à Grenoble"} · <button onClick={()=>setCursus(null)} style={{fontFamily:font,fontSize:12,background:"none",border:"none",padding:0,cursor:"pointer",color:C.accent,textDecoration:"underline"}}>changer</button></p>}
         {step===1&&cursus&&parrainNom&&<div style={{background:C.accentBg,border:`1.5px solid ${C.accent}`,borderRadius:10,padding:"14px 16px",marginBottom:18}}><p style={{fontFamily:serif,fontSize:17,margin:"0 0 4px",color:C.accent}}>🎁 Offre de {parrainNom}</p><p style={{fontSize:12.5,color:C.textMed,margin:0,lineHeight:1.6}}>Ton semestre 2 à <strong>89 € au lieu de 99 €</strong>, valable sur ce compte. Le code <strong>{cleanParrain(parrainCode)}</strong> est déjà rempli plus bas.</p></div>}
-        {step===1&&cursus&&<div><div style={{background:C.utilBg,border:`1px solid var(--c-utilSoft)`,borderRadius:8,padding:"10px 14px",marginBottom:22}}><p style={{fontSize:12,color:C.util,margin:0,lineHeight:1.6}}>✓ Accès gratuit aux <strong>cinq premières matières du semestre 1</strong>.</p></div><div style={{display:"flex",flexDirection:"column",gap:18}}><div><Lbl>Adresse email</Lbl><input style={{...iLine,borderColor:form.email&&!validateEmail(form.email)?C.again:C.border}} type="email" placeholder="votre@email.com" value={form.email} onChange={e=>setForm(p=>({...p,email:e.target.value}))}/>{form.email&&!validateEmail(form.email)&&<p style={{fontSize:11,color:C.again,margin:"4px 0 0"}}>Format invalide</p>}</div><div><Lbl>Pseudonyme</Lbl><input style={iLine} maxLength={PSEUDO_MAX} placeholder="Ex. Marie23" value={form.pseudo} onChange={e=>setForm(p=>({...p,pseudo:e.target.value.slice(0,PSEUDO_MAX)}))}/><p style={{fontFamily:mono,fontSize:10,color:form.pseudo.length>=PSEUDO_MAX?C.imp:C.textLt,margin:"4px 0 0"}}>{form.pseudo.length}/{PSEUDO_MAX} caractères · modifiable plus tard</p></div><div><Lbl>Numéro de téléphone</Lbl><input style={{...iLine,borderColor:form.phone&&!validatePhone(form.phone)?C.again:C.border}} type="tel" inputMode="tel" autoComplete="tel" placeholder="06 12 34 56 78" value={form.phone} onChange={e=>setForm(p=>({...p,phone:e.target.value}))}/>{form.phone&&!validatePhone(form.phone)?<p style={{fontSize:11,color:C.again,margin:"4px 0 0"}}>Numéro invalide — format français ou international</p>:<p style={{fontSize:10.5,color:C.textLt,margin:"4px 0 0",lineHeight:1.5}}>Obligatoire · uniquement pour te joindre au sujet de ton compte</p>}</div><div><PasswordField label="Mot de passe" value={form.password} onChange={e=>setForm(p=>({...p,password:e.target.value}))} autoComplete="new-password"/><PasswordStrength password={form.password}/></div><div><PasswordField label="Confirmer le mot de passe" value={form.confirm} onChange={e=>setForm(p=>({...p,confirm:e.target.value}))} onKeyDown={e=>e.key==="Enter"&&handleSendCode()} autoComplete="new-password"/>{form.confirm&&form.confirm!==form.password&&<p style={{fontSize:11,color:C.again,margin:"4px 0 0"}}>Les mots de passe ne correspondent pas</p>}</div></div><div style={{marginTop:18}}><Lbl>{parrainNom?"Code d'un ami":"Code d'un ami (facultatif)"}</Lbl><input style={iLine} maxLength={30} placeholder="Ex. lea" value={parrainCode} onChange={e=>setParrainCode(cleanParrain(e.target.value))}/>{parrainNom&&<p style={{fontSize:12,color:C.util,margin:"6px 0 0",lineHeight:1.5}}>✓ Code de {parrainNom} appliqué.</p>}{parrainNom===""&&<p style={{fontSize:11,color:C.textLt,margin:"6px 0 0"}}>Ce code n'existe pas. Tu peux continuer sans.</p>}</div><div style={{display:"flex",flexDirection:"column",gap:12,marginTop:20}}><label style={{display:"flex",alignItems:"flex-start",gap:10,cursor:"pointer",fontSize:12.5,lineHeight:1.55,color:C.text}}><input type="checkbox" checked={cguOk} onChange={e=>{setCguOk(e.target.checked);setError("");}} style={{width:18,height:18,marginTop:2,flexShrink:0,accentColor:C.accent}}/><span>J'ai lu et j'accepte les <a href="/cgu.html" target="_blank" rel="noopener noreferrer" style={{color:C.accent}}>Conditions Générales d'Utilisation</a> de MyFlashCard.</span></label><label style={{display:"flex",alignItems:"flex-start",gap:10,cursor:"pointer",fontSize:12.5,lineHeight:1.55,color:C.textMed}}><input type="checkbox" checked={marketingOk} onChange={e=>setMarketingOk(e.target.checked)} style={{width:18,height:18,marginTop:2,flexShrink:0,accentColor:C.accent}}/><span>{MARKETING_WORDING} <span style={{color:C.textLt}}>(facultatif)</span></span></label><p style={{fontSize:11,color:C.textLt,lineHeight:1.6,margin:"2px 0 0"}}>MFC SAS traite les informations renseignées afin de créer et gérer votre compte et de fournir les services MyFlashCard. Pour en savoir plus sur l'utilisation de vos données et vos droits, consultez notre <a href="/confidentialite.html" target="_blank" rel="noopener noreferrer" style={{color:C.accent}}>Politique de confidentialité</a>.</p></div>{error&&<p style={{fontSize:12,color:C.again,margin:"14px 0 0",background:C.againBg,padding:"8px 12px",borderRadius:6}}>{error}</p>}<Btn fill full style={{marginTop:24,fontSize:14,padding:"12px"}} onClick={handleSendCode} disabled={sending}>{sending?<><span style={{display:"inline-block",animation:"spin 0.8s linear infinite"}}>↻</span> Envoi…</>:"Recevoir le code →"}</Btn></div>}
+        {step===1&&cursus&&<div><div style={{background:C.utilBg,border:`1px solid var(--c-utilSoft)`,borderRadius:8,padding:"10px 14px",marginBottom:22}}><p style={{fontSize:12,color:C.util,margin:0,lineHeight:1.6}}>✓ Accès gratuit aux <strong>cinq premières matières du semestre 1</strong>.</p></div><div style={{display:"flex",flexDirection:"column",gap:18}}><div><Lbl>Adresse email</Lbl><input style={{...iLine,borderColor:form.email&&!validateEmail(form.email)?C.again:C.border}} type="email" placeholder="votre@email.com" value={form.email} onChange={e=>setForm(p=>({...p,email:e.target.value}))}/>{form.email&&!validateEmail(form.email)&&<p style={{fontSize:11,color:C.again,margin:"4px 0 0"}}>Format invalide</p>}</div><div><Lbl>Pseudonyme</Lbl><input style={iLine} maxLength={PSEUDO_MAX} placeholder="Ex. Marie23" value={form.pseudo} onChange={e=>setForm(p=>({...p,pseudo:e.target.value.slice(0,PSEUDO_MAX)}))}/><p style={{fontFamily:mono,fontSize:10,color:form.pseudo.length>=PSEUDO_MAX?C.imp:C.textLt,margin:"4px 0 0"}}>{form.pseudo.length}/{PSEUDO_MAX} caractères · modifiable plus tard</p></div><div><Lbl>Numéro de téléphone</Lbl><input style={{...iLine,borderColor:form.phone&&!validatePhone(form.phone)?C.again:C.border}} type="tel" inputMode="tel" autoComplete="tel" placeholder="06 12 34 56 78" value={form.phone} onChange={e=>setForm(p=>({...p,phone:e.target.value}))}/>{form.phone&&!validatePhone(form.phone)?<p style={{fontSize:11,color:C.again,margin:"4px 0 0"}}>Numéro invalide — format français ou international</p>:<p style={{fontSize:10.5,color:C.textLt,margin:"4px 0 0",lineHeight:1.5}}>Obligatoire · uniquement pour te joindre au sujet de ton compte</p>}</div><div><PasswordField label="Mot de passe" value={form.password} onChange={e=>setForm(p=>({...p,password:e.target.value}))} autoComplete="new-password"/><PasswordStrength password={form.password}/></div><div><PasswordField label="Confirmer le mot de passe" value={form.confirm} onChange={e=>setForm(p=>({...p,confirm:e.target.value}))} onKeyDown={e=>e.key==="Enter"&&handleSendCode()} autoComplete="new-password"/>{form.confirm&&form.confirm!==form.password&&<p style={{fontSize:11,color:C.again,margin:"4px 0 0"}}>Les mots de passe ne correspondent pas</p>}</div></div><div style={{marginTop:18}}><Lbl>{parrainNom?"Code d'un ami":"Code d'un ami (facultatif)"}</Lbl><input style={iLine} maxLength={30} placeholder="Ex. lea" value={parrainCode} onChange={e=>setParrainCode(cleanParrain(e.target.value))}/>{parrainNom&&<p style={{fontSize:12,color:C.util,margin:"6px 0 0",lineHeight:1.5}}>✓ Code de {parrainNom} appliqué.</p>}{parrainNom===""&&<p style={{fontSize:11,color:C.textLt,margin:"6px 0 0"}}>Ce code n'existe pas. Tu peux continuer sans.</p>}</div><div style={{display:"flex",flexDirection:"column",gap:12,marginTop:20}}><label style={{display:"flex",alignItems:"flex-start",gap:10,cursor:"pointer",fontSize:12.5,lineHeight:1.55,color:C.text}}><input type="checkbox" checked={cguOk} onChange={e=>{setCguOk(e.target.checked);setError("");}} style={{width:18,height:18,marginTop:2,flexShrink:0,accentColor:C.accent}}/><span>J'ai lu et j'accepte les <a href="/cgu.html" target="_blank" rel="noopener noreferrer" style={{color:C.accent}}>Conditions Générales d'Utilisation</a> et les <a href="/cgv.html" target="_blank" rel="noopener noreferrer" style={{color:C.accent}}>Conditions Générales de Vente</a> de MyFlashCard.</span></label><label style={{display:"flex",alignItems:"flex-start",gap:10,cursor:"pointer",fontSize:12.5,lineHeight:1.55,color:C.textMed}}><input type="checkbox" checked={marketingOk} onChange={e=>setMarketingOk(e.target.checked)} style={{width:18,height:18,marginTop:2,flexShrink:0,accentColor:C.accent}}/><span>{MARKETING_WORDING} <span style={{color:C.textLt}}>(facultatif)</span></span></label><p style={{fontSize:11,color:C.textLt,lineHeight:1.6,margin:"2px 0 0"}}>MFC SAS traite les informations renseignées afin de créer et gérer votre compte et de fournir les services MyFlashCard. Pour en savoir plus sur l'utilisation de vos données et vos droits, consultez notre <a href="/confidentialite.html" target="_blank" rel="noopener noreferrer" style={{color:C.accent}}>Politique de confidentialité</a>.</p></div>{error&&<p style={{fontSize:12,color:C.again,margin:"14px 0 0",background:C.againBg,padding:"8px 12px",borderRadius:6}}>{error}</p>}<Btn fill full style={{marginTop:24,fontSize:14,padding:"12px"}} onClick={handleSendCode} disabled={sending}>{sending?<><span style={{display:"inline-block",animation:"spin 0.8s linear infinite"}}>↻</span> Envoi…</>:"Recevoir le code →"}</Btn></div>}
         {step===2&&<div>
           <div style={{textAlign:"center",marginBottom:24}}>
             <p style={{fontSize:40,margin:"0 0 12px"}}>✉️</p>
@@ -8781,6 +8804,22 @@ function CodePromoPartage({code}){
     <Btn full onClick={()=>copy(ambMessage(code),"msg")}>{copied==="msg"?"Copié ✓":"Copier le message"}</Btn>
   </div>;
 }
+// Fenêtre ouverte par le bouton « Générer mon code » du bandeau d'accueil.
+function CodePromoModal({initialCode,onClose,onCreated}){
+  const [code,setCode]=useState(initialCode||"");
+  return <Modal onClose={onClose} width={440}>
+    {!code&&<div>
+      <p style={{fontFamily:serif,fontSize:22,margin:"0 0 8px",lineHeight:1.25}}>Choisis ton code promo</p>
+      <p style={{fontSize:13,color:C.textMed,margin:"0 0 16px",lineHeight:1.6}}>Tes amis qui l'utilisent paient leur S2 <b style={{color:C.text}}>{PARRAIN_S2_PRICE} € au lieu de 99 €</b>. Toi, tu es remboursé d'une partie de ton S2 pour chaque ami qui paie.</p>
+      <CodePromoChooser onCreated={c=>{setCode(c);onCreated&&onCreated(c);}}/>
+    </div>}
+    {code&&<div>
+      <p style={{fontFamily:serif,fontSize:22,margin:"0 0 14px",textAlign:"center"}}>✅ Ton code est prêt</p>
+      <CodePromoPartage code={code}/>
+      <div style={{marginTop:16}}><Btn fill full onClick={onClose}>Compris</Btn></div>
+    </div>}
+  </Modal>;
+}
 // Espace de l'ambassadeur (dans les réglages) : lien, code, message prêt et compteurs en direct.
 function AmbassadorSpace(){
   const [d,setD]=useState(null),[copied,setCopied]=useState("");
@@ -9788,12 +9827,12 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
   // Fenêtre ambassadeur : PASS Grenoble, une fois les autres fenêtres passées. Cachée tant que AMBASSADEURS_ENABLED est false (sauf ?ambassadeur=1).
   const ambAsk=new URLSearchParams(location.search).has("ambassadeur");
   const [ambOpen,setAmbOpen]=useState(false);
-  // Bandeau d'accueil « Ton code promo : X » (09/12/2026), affiché une fois le code créé : PASS Grenoble, même drapeau que le programme.
+  // Bandeau d'accueil (09/12/2026) : bouton « Générer mon code » tant qu'il n'y a pas de code, le code ensuite. PASS Grenoble, même drapeau que le programme.
   // ?ambassadeur=1 l'affiche aussi aux administrateurs, pour tester. Retenu pour l'onglet : la fenêtre d'invitation
   // retire le paramètre de l'adresse en se fermant, le bandeau doit rester.
   const [ambTest]=useState(()=>{try{if(new URLSearchParams(location.search).has("ambassadeur"))sessionStorage.setItem("mfc_amb_test","1");return sessionStorage.getItem("mfc_amb_test")==="1";}catch{return ambAsk;}});
   const ambVisible=(ambTest||(AMBASSADEURS_ENABLED&&!isAdmin))&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble";
-  const [monCode,setMonCode]=useState(null); // null = pas encore lu, "" = pas de code
+  const [monCode,setMonCode]=useState(null),[codeModal,setCodeModal]=useState(false); // null = pas encore lu, "" = pas de code
   const lireMonCode=()=>ambRpc("ma_invitation_ambassadeur").then(r=>{if(r.ok&&r.data)setMonCode(r.data.code||"");});
   useEffect(()=>{if(ambVisible)lireMonCode();},[ambVisible]);   // eslint-disable-line
   const ambEligible=(ambAsk||ambTest||(AMBASSADEURS_ENABLED&&!isAdmin&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble"&&!showNews&&!newsAtOpen&&!callOpen));
@@ -9801,9 +9840,15 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
     if(!ambEligible)return;
     if(ambAsk||ambTest){setAmbOpen(true);return;}   // mode test : la fenêtre revient à chaque rechargement
     let off=false;
-    ambRpc("ma_invitation_ambassadeur").then(r=>{if(!off&&r.ok&&r.data&&!r.data.reponse&&!r.data.ambassadeur)setAmbOpen(true);});
+    ambRpc("ma_invitation_ambassadeur").then(r=>{if(off)return;if(r.ok&&r.data&&!r.data.reponse&&!r.data.ambassadeur)setAmbOpen(true);else setAmbDone(true);});
     return()=>{off=true;};
   },[ambEligible]);   // eslint-disable-line
+  // Tant que la fenêtre de parrainage est attendue ou ouverte, celle des CGU et CGV patiente (elle vient après).
+  const ambWanted=ambAsk||ambTest||(AMBASSADEURS_ENABLED&&!isAdmin&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble");
+  const [ambDone,setAmbDone]=useState(false);
+  const ambBusy=ambWanted&&(!ambDone||ambOpen);
+  useEffect(()=>{window.__mfcAmbBusy=ambBusy;window.dispatchEvent(new CustomEvent("mfc-amb-busy",{detail:ambBusy}));},[ambBusy]);
+  useEffect(()=>()=>{window.__mfcAmbBusy=false;window.dispatchEvent(new CustomEvent("mfc-amb-busy",{detail:false}));},[]);
   const [showNewsOdonto,setShowNewsOdonto]=useState(()=>currentUser?.cursus===CURSUS_LYON&&popups.newsOdontoSeen!==NEWS_ODONTO_ID);
   const closeNewsOdonto=()=>{setShowNewsOdonto(false);savePopups({newsOdontoSeen:NEWS_ODONTO_ID});};
   const [explainDont,setExplainDont]=useState(false);
@@ -10044,15 +10089,19 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
     </div>
     <div className="mfc-page" style={{maxWidth:760,margin:"0 auto",padding:"28px 24px"}}>
       <div className="mfc-planbar" style={{display:"flex",justifyContent:"space-between",alignItems:"center",background:C.surface,border:`1px solid ${C.border}`,borderRadius:10,padding:"14px 18px",marginBottom:20,flexWrap:"wrap",gap:12}}>
-        <div style={{minWidth:0,flex:"1 1 auto"}}>
+        <div style={{minWidth:0,flex:ambVisible&&monCode!==null?"1 1 0":"1 1 auto"}}>
           <p style={{fontSize:12,color:C.textLt,margin:"0 0 2px",fontFamily:mono,letterSpacing:1,textTransform:"uppercase",overflow:"hidden",textOverflow:"ellipsis"}}>Bonjour {displayName}</p>
           <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             <p style={{fontSize:15,margin:0,color:C.text}}>{lyon?"2e année d'odontologie · Lyon":currentPlan?.label||"Accès gratuit"}</p>
             {!lyon&&<Tag color={currentPlan?.price==="Gratuit"?C.util:C.accent} bg={currentPlan?.price==="Gratuit"?C.utilBg:C.accentBg} small>{currentPlan?.price||"Gratuit"}</Tag>}
           </div>
         </div>
-        {ambVisible&&monCode&&<p style={{fontSize:12.5,color:C.textMed,margin:0,textAlign:"right",flex:"1 1 200px"}}>Ton code promo : <b style={{fontFamily:mono,color:C.accent,letterSpacing:1}}>{codeAffiche(monCode)}</b></p>}
-        {!isAdmin&&!lyon&&PURCHASES_VISIBLE&&<button className="mfc-planbtn" onClick={()=>setShowUpgrade(true)} style={{fontFamily:font,fontSize:12,fontWeight:600,padding:"9px 18px",cursor:"pointer",borderRadius:6,border:`1.5px solid ${C.accent}`,background:C.accentBg,color:C.accent,display:"flex",alignItems:"center",justifyContent:"center",gap:7,flexShrink:0,whiteSpace:"nowrap"}}>Voir les offres</button>}
+        {ambVisible&&monCode!==null&&<div className="mfc-planpromo" style={{flex:"0 1 280px",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:monCode?2:9,textAlign:"center",background:C.accentBg,border:`1px dashed ${C.accent}`,borderRadius:10,padding:monCode?"8px 18px":"11px 16px"}}>
+          {monCode
+            ?<><p style={{fontFamily:mono,fontSize:9,letterSpacing:2,textTransform:"uppercase",color:C.textLt,margin:0}}>Ton code promo</p><p style={{fontFamily:mono,fontSize:19,fontWeight:600,letterSpacing:2,color:C.accent,margin:0}}>{codeAffiche(monCode)}</p></>
+            :<><p style={{fontSize:12.5,lineHeight:1.45,color:C.text,margin:0}}>Génère un code promo pour obtenir des réductions sur ton S2</p><button onClick={()=>setCodeModal(true)} style={{fontFamily:font,fontSize:12,fontWeight:600,padding:"8px 18px",cursor:"pointer",borderRadius:6,border:`1.5px solid ${C.accent}`,background:C.accent,color:"var(--c-onSolid)",whiteSpace:"nowrap"}}>Générer mon code</button></>}
+        </div>}
+        {ambVisible&&monCode!==null?<div className="mfc-planright" style={{flex:"1 1 0",display:"flex",justifyContent:"flex-end",minWidth:0}}>!isAdmin&&!lyon&&PURCHASES_VISIBLE&&<button className="mfc-planbtn" onClick={()=>setShowUpgrade(true)} style={{fontFamily:font,fontSize:12,fontWeight:600,padding:"9px 18px",cursor:"pointer",borderRadius:6,border:`1.5px solid ${C.accent}`,background:C.accentBg,color:C.accent,display:"flex",alignItems:"center",justifyContent:"center",gap:7,flexShrink:0,whiteSpace:"nowrap"}}>Voir les offres</button></div>:!isAdmin&&!lyon&&PURCHASES_VISIBLE&&<button className="mfc-planbtn" onClick={()=>setShowUpgrade(true)} style={{fontFamily:font,fontSize:12,fontWeight:600,padding:"9px 18px",cursor:"pointer",borderRadius:6,border:`1.5px solid ${C.accent}`,background:C.accentBg,color:C.accent,display:"flex",alignItems:"center",justifyContent:"center",gap:7,flexShrink:0,whiteSpace:"nowrap"}}>Voir les offres</button>}
       </div>
       {!isAdmin&&<StudentNav activeTab={activeTab} memory={navMemory} onGo={goTab} oneSem={lyon} semAccess={{1:hasTabAccess(TABS.find(t=>t.id==="sem1")),2:hasTabAccess(TABS.find(t=>t.id==="sem2"))}} hasMessages={dm.rows!=="missing"} myCardsCount={(userCards||[]).length} todayPts={todayPts} forumUnread={forumUnread} dmTotal={dm.total}/>}
       {resumeInfo&&resumeInfo.ids&&resumeInfo.ids.length>0&&(
@@ -10169,7 +10218,8 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
     </div>
     {showUpgrade&&PURCHASES_VISIBLE&&<UpgradeModal currentPlanId={currentUser.plan?.planId} username={currentUser.username} onClose={()=>setShowUpgrade(false)} promo={promo} focusGroup={typeof showUpgrade==="string"?showUpgrade:null} fullGroups={fullGroups}/>}
     {showNewsOdonto?<NewsOdontoModal onClose={closeNewsOdonto}/>:showNews&&<NewsModal onClose={closeNews}/>}
-    {ambOpen&&!showNews&&!showNewsOdonto&&!callOpen&&<AmbassadorModal onClose={()=>{setAmbOpen(false);if(ambVisible)lireMonCode();if(ambAsk){try{history.replaceState(null,"",location.pathname);}catch{}}}}/>}
+    {codeModal&&<CodePromoModal initialCode={monCode} onClose={()=>setCodeModal(false)} onCreated={c=>setMonCode(c)}/>}
+    {ambOpen&&!showNews&&!showNewsOdonto&&!callOpen&&<AmbassadorModal onClose={()=>{setAmbOpen(false);setAmbDone(true);if(ambVisible)lireMonCode();if(ambAsk){try{history.replaceState(null,"",location.pathname);}catch{}}}}/>}
     {callOpen&&!showNews&&!showNewsOdonto&&<CallRequestModal track={!callAsk} currentUser={currentUser} settings={popups} onSaveSettings={savePopups} onClose={()=>{setCallOpen(false);if(callAsk){try{history.replaceState(null,"",location.pathname);}catch{}}}}/>}
     {semNotice&&<Modal onClose={()=>setSemNotice(false)} width={400}>
       <p style={{fontSize:32,margin:"0 0 8px",textAlign:"center"}}>🔒</p>
@@ -11658,24 +11708,27 @@ function SessionExpiredModal({onReconnect}){
     </div>
   </div>;
 }
-function CguGateModal({onAccepted,onLogout}){
+// Nouvelle version des CGU ou des CGV : l'étudiant les accepte avant de continuer.
+// missing : documents à accepter ([{doc,version}]). test : aperçu, rien n'est enregistré.
+function CguGateModal({missing,test,onAccepted,onLogout}){
   const [ok,setOk]=useState(false),[busy,setBusy]=useState(false),[err,setErr]=useState("");
   const accept=async()=>{
     if(!ok||busy)return;
     setBusy(true);setErr("");
-    const done=await supa.acceptCgu(CGU_VERSION);
+    const done=test?true:await supa.acceptDocs(missing);
     setBusy(false);
     if(done)onAccepted(); else setErr("Enregistrement impossible. Réessaie dans un instant.");
   };
+  const a=(href,txt)=><a href={href} target="_blank" rel="noopener noreferrer" style={{color:C.accent}}>{txt}</a>;
   return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.55)",display:"flex",alignItems:"center",justifyContent:"center",padding:20,zIndex:9999}}>
     <div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:12,padding:"26px 24px",maxWidth:440,width:"100%",maxHeight:"90vh",overflowY:"auto"}}>
-      <p style={{fontFamily:serif,fontSize:20,margin:"0 0 10px"}}>Nos conditions d'utilisation</p>
-      <p style={{fontSize:13,color:C.textMed,margin:"0 0 16px",lineHeight:1.65}}>MyFlashCard s'est doté de conditions générales et d'une politique de confidentialité. Pour continuer à utiliser ton compte, merci de les accepter — ça ne prend qu'un instant.</p>
+      <p style={{fontFamily:serif,fontSize:20,margin:"0 0 10px"}}>Nos conditions évoluent</p>
+      <p style={{fontSize:13,color:C.textMed,margin:"0 0 16px",lineHeight:1.65}}>On a mis à jour nos conditions générales pour le S2 et les codes promo. Pour continuer à utiliser ton compte, merci de les accepter. Ça ne prend qu'un instant.</p>
       <label style={{display:"flex",alignItems:"flex-start",gap:10,cursor:"pointer",fontSize:12.5,lineHeight:1.55,color:C.text,marginBottom:14}}>
         <input type="checkbox" checked={ok} onChange={e=>{setOk(e.target.checked);setErr("");}} style={{width:18,height:18,marginTop:2,flexShrink:0,accentColor:C.accent}}/>
-        <span>J'ai lu et j'accepte les <a href="/cgu.html" target="_blank" rel="noopener noreferrer" style={{color:C.accent}}>Conditions Générales d'Utilisation</a> de MyFlashCard.</span>
+        <span>J'ai lu et j'accepte les {a("/cgu.html","Conditions Générales d'Utilisation")} et les {a("/cgv.html","Conditions Générales de Vente")} de MyFlashCard.</span>
       </label>
-      <p style={{fontSize:11,color:C.textLt,margin:"0 0 16px",lineHeight:1.6}}>MFC SAS traite les informations de ton compte pour fournir les services MyFlashCard. Pour en savoir plus sur tes données et tes droits, consulte la <a href="/confidentialite.html" target="_blank" rel="noopener noreferrer" style={{color:C.accent}}>Politique de confidentialité</a>.</p>
+      <p style={{fontSize:11,color:C.textLt,margin:"0 0 16px",lineHeight:1.6}}>MFC SAS traite les informations de ton compte pour fournir les services MyFlashCard. Pour en savoir plus sur tes données et tes droits, consulte la {a("/confidentialite.html","Politique de confidentialité")}.</p>
       {err&&<p style={{fontSize:12,color:C.again,margin:"0 0 12px",background:C.againBg,padding:"8px 12px",borderRadius:6}}>{err}</p>}
       <Btn fill full onClick={accept} disabled={!ok||busy}>{busy?"Enregistrement…":"Accepter et continuer"}</Btn>
       <button onClick={onLogout} style={{fontFamily:font,fontSize:12,background:"none",border:"none",cursor:"pointer",color:C.textLt,textDecoration:"underline",display:"block",margin:"12px auto 0"}}>Se déconnecter</button>
@@ -11707,13 +11760,28 @@ function App(){
     window.addEventListener("mfc-session-expired",onExpired);
     return()=>window.removeEventListener("mfc-session-expired",onExpired);
   },[]);
-  const [needCgu,setNeedCgu]=useState(false);
+  // needCgu : documents à accepter (CGU, CGV), vide si tout est à jour.
+  const [needCgu,setNeedCgu]=useState([]);
+  // Mode test des ambassadeurs (?ambassadeur=1) : la fenêtre s'affiche aussi à l'administrateur, sans rien enregistrer.
+  const cguTest=(()=>{try{return new URLSearchParams(location.search).has("ambassadeur")||sessionStorage.getItem("mfc_amb_test")==="1";}catch{return false;}})();
   useEffect(()=>{
-    if(!currentUser||currentUser.role==="admin"){setNeedCgu(false);return;}
+    if(!currentUser){setNeedCgu([]);return;}
+    if(currentUser.role==="admin"){setNeedCgu(cguTest?[{doc:"cgu",version:CGU_VERSION},{doc:"cgv",version:CGV_VERSION}]:[]);return;}
     let alive=true;
-    supa.hasAcceptedCgu(CGU_VERSION).then(v=>{ if(alive&&v===false)setNeedCgu(true); });
+    const docs=[{doc:"cgu",version:CGU_VERSION},{doc:"cgv",version:CGV_VERSION}];
+    Promise.all(docs.map(d=>supa.hasAcceptedDoc(d.doc,d.version))).then(v=>{
+      if(alive)setNeedCgu(docs.filter((d,i)=>v[i]===false));   // null = table injoignable : on ne bloque personne
+    });
     return()=>{alive=false;};
-  },[currentUser]);
+  },[currentUser]);   // eslint-disable-line
+  // La fenêtre des conditions attend la fin de la fenêtre de parrainage (le tableau de bord prévient par un événement).
+  const [ambBusy,setAmbBusy]=useState(()=>!!window.__mfcAmbBusy);
+  useEffect(()=>{
+    const on=e=>setAmbBusy(!!e.detail);
+    window.addEventListener("mfc-amb-busy",on);
+    setAmbBusy(!!window.__mfcAmbBusy);   // au cas où le tableau de bord a prévenu avant l'écoute
+    return()=>window.removeEventListener("mfc-amb-busy",on);
+  },[]);
   // ─── Retour du lien « mot de passe oublié » ─────────────────────────────────
   // Supabase connecte l'utilisateur puis émet PASSWORD_RECOVERY. Sans écran de
   // saisie, il se retrouve connecté sans avoir rien changé — et son ancien mot
@@ -12947,7 +13015,7 @@ function App(){
   if(recoveryMode)return <ResetPasswordView onDone={()=>{ setRecoveryMode(false); setView("login"); }}/>;
   return <>
     {renderView()}
-    {needCgu&&<CguGateModal onAccepted={()=>setNeedCgu(false)} onLogout={logout}/>}
+    {needCgu.length>0&&!ambBusy&&<CguGateModal missing={needCgu} test={currentUser?.role==="admin"} onAccepted={()=>setNeedCgu([])} onLogout={logout}/>}
     {currentUser&&<ProgSyncBadge username={currentUser.username}/>}
     {sessionExpired&&<SessionExpiredModal onReconnect={async()=>{ try{await sb.auth.signOut();}catch{} storage.del("mx6-session"); window.location.reload(); }}/>}
     {updateReady&&!updateDismissed&&<UpdateBanner
