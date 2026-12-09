@@ -2111,7 +2111,7 @@ const idbClear=async store=>{
 // déposé à côté de index.html. Les onglets déjà ouverts comparent régulièrement
 // leur propre version à celle du serveur : si elles diffèrent, un bandeau discret
 // propose de recharger — sans jamais interrompre une carte en cours.
-const APP_VERSION="2026-12-10-ambassadeurs-s2";
+const APP_VERSION="2026-12-10-message-partage";
 const VERSION_CHECK_MS=5*60*1000; // toutes les 5 minutes, + à chaque retour sur l'onglet
 // ─── Reprise de session de révision ───────────────────────────────────────────
 // La progression de chaque carte part déjà en base à la notation. Ce qui manquait,
@@ -8764,7 +8764,7 @@ const ambRpc = async (name, body) => {
 // Codes promo (règles de Paul du 09/12/2026) : rangés en minuscules dans la base, affichés en majuscules.
 const codeAffiche=c=>String(c||"").toUpperCase();
 const ambLink=c=>`${AMB_BASE_URL}?a=${codeAffiche(c)}`;
-const ambMessage=c=>`Salut ! Je révise la PASS avec MyFlashcard (des flashcards qui s'adaptent à ta mémoire). Avec mon code promo ${codeAffiche(c)}, tu as le S2 à ${PARRAIN_S2_PRICE} € au lieu de 99 € : ${ambLink(c)}`;
+const ambMessage=c=>`Salut ! Je révise la PASS avec MyFlashcard (des flashcards pour apprendre mes cours). Avec mon code promo ${codeAffiche(c)}, tu as 10 euros de réduction sur ton S2 : ${ambLink(c)}`;   // texte de Paul, 10/12/2026
 const CODE_PROMO_MAX=13;
 // Choix du code : tapé (vérifié libre pendant la frappe) ou généré (MFC + numéro). Jamais modifiable ensuite.
 function CodePromoChooser({onCreated}){
