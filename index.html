@@ -8838,7 +8838,8 @@ function AmbassadorModal({onClose}){
   const refuse=async()=>{await ambRpc("repondre_invitation_ambassadeur",{p_reponse:"refuse"});onClose();};
   // Le code se choisit comme dans le bandeau d'accueil (creer_code_promo enregistre aussi la réponse « accepte »).
   const quiet={fontFamily:font,fontSize:12,background:"none",border:"none",cursor:"pointer",color:C.textLt,padding:"4px 0"};
-  return <Modal onClose={onClose} width={460}>
+  // La croix sur « Qu'as-tu pensé du S1 ? » passe à la suite, comme « Passer », au lieu de tout fermer.
+  return <Modal onClose={info&&step==="avis"?()=>setStep("invite"):onClose} width={460}>
     {!info&&<p style={{fontSize:13,color:C.textMed,margin:0}}>Chargement…</p>}
     {info&&step==="avis"&&<div>
       <p style={{fontFamily:mono,fontSize:9,letterSpacing:2,textTransform:"uppercase",color:C.textLt,margin:"0 0 10px"}}>Fin du semestre 1</p>
