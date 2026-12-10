@@ -2122,7 +2122,7 @@ const idbClear=async store=>{
 // déposé à côté de index.html. Les onglets déjà ouverts comparent régulièrement
 // leur propre version à celle du serveur : si elles diffèrent, un bandeau discret
 // propose de recharger — sans jamais interrompre une carte en cours.
-const APP_VERSION="2026-12-10-lectures-2";
+const APP_VERSION="2026-12-10-lien-code";
 const VERSION_CHECK_MS=5*60*1000; // toutes les 5 minutes, + à chaque retour sur l'onglet
 // ─── Reprise de session de révision ───────────────────────────────────────────
 // La progression de chaque carte part déjà en base à la notation. Ce qui manquait,
@@ -4338,6 +4338,9 @@ const readParrain=()=>{try{return cleanParrain(localStorage.getItem(PARRAIN_KEY)
 const saveParrain=v=>{try{const c=cleanParrain(v);if(c.length>=2)localStorage.setItem(PARRAIN_KEY,c);}catch{}};
 const clearParrain=()=>{try{localStorage.removeItem(PARRAIN_KEY);}catch{}};
 (()=>{try{const a=new URLSearchParams(window.location.search).get("a");if(a)saveParrain(a);}catch{}})();
+// Arrivée par le lien d'un code promo (?a=CODE) : inscription si pas connecté, achat du S2 si déjà inscrit.
+let LIEN_CODE=(()=>{try{return cleanParrain(new URLSearchParams(window.location.search).get("a")).length>=2;}catch{return false;}})();
+const lienCodeConsomme=()=>{LIEN_CODE=false;try{const u=new URL(location.href);u.searchParams.delete("a");history.replaceState(null,"",u.pathname+u.search+u.hash);}catch{}};
 // ─── Register ─────────────────────────────────────────────────────────────────
 function RegisterView({onRegister,onBack,accounts}){
   const [cursus,setCursus]=useState(null);   // « pass-grenoble » ou « odonto2-lyon », choisi avant le formulaire
@@ -6191,7 +6194,7 @@ function FocusOffer({groupId,currentPlanId,fullGroups,priceOf,promo,parrain,onPa
     <p style={{fontSize:11.5,color:C.textLt,margin:"14px 0 0",borderTop:`1px solid ${C.border}`,paddingTop:12}}>Ou choisis parmi toutes les offres :</p>
   </div>;
 }
-function UpgradeModal({currentPlanId,username,onClose,promo,focusGroup,fullGroups}){
+function UpgradeModal({currentPlanId,username,onClose,promo,focusGroup,fullGroups,achatS2}){
   const [redirectingTo,setRedirectingTo]=useState(null),[tab,setTab]=useState("packs");
   const packPlans=PLANS.filter(p=>["sem1","sem2","both"].includes(p.id)&&isPlanOffered(p.id));
   const subjectPlans=PLANS.filter(p=>p.id.startsWith("g-")&&isPlanOffered(p.id));
@@ -6199,6 +6202,8 @@ function UpgradeModal({currentPlanId,username,onClose,promo,focusGroup,fullGroup
   // prix, la durée, la date exacte de fin et l'acceptation des CGV.
   const [confirmPlan,setConfirmPlan]=useState(null),[cgvOk,setCgvOk]=useState(false),[payErr,setPayErr]=useState("");
   const handlePay=plan=>{setConfirmPlan(plan);setCgvOk(false);setPayErr("");};
+  // Arrivée par le lien d'un code promo : le récapitulatif du S2 s'ouvre directement, code pré-rempli.
+  useEffect(()=>{if(!achatS2)return;const p=PLANS.find(x=>x.id==="sem2");if(p&&isPlanOffered("sem2")&&planBuyable(p,currentPlanId,fullGroups))handlePay(p);},[]);   // eslint-disable-line
   // Compte parrainé (programme ambassadeurs) : le S2 est à 89 €. Le serveur (create-checkout) recalcule et fait foi.
   // Règles du 09/12/2026 : le code d'un ambassadeur est un code promo, tapé à l'inscription ou à l'achat du S2,
   // par tout compte, sans limite de temps. Un compte qui a payé le S1 ne peut pas en utiliser (prix normal).
@@ -8806,7 +8811,8 @@ const ambRpc = async (name, body) => {
 // Codes promo (règles de Paul du 09/12/2026) : rangés en minuscules dans la base, affichés en majuscules.
 const codeAffiche=c=>String(c||"").toUpperCase();
 const ambLink=c=>`${AMB_BASE_URL}?a=${codeAffiche(c)}`;
-const ambMessage=c=>`Salut ! Je révise la PASS avec MyFlashcard (des flashcards pour apprendre mes cours). Avec mon code promo ${codeAffiche(c)}, tu as 10 euros de réduction sur ton S2 : ${ambLink(c)}`;   // texte de Paul, 10/12/2026
+// Ce qui est partagé : le lien seul, sans message (Paul, 10/12/2026). Il mène à l'inscription, ou à l'achat du S2 si l'étudiant est déjà inscrit.
+const ambMessage=c=>ambLink(c);
 const CODE_PROMO_MAX=13;
 // Choix du code : tapé (vérifié libre pendant la frappe) ou généré (MFC + numéro). Jamais modifiable ensuite.
 function CodePromoChooser({onCreated}){
@@ -8849,7 +8855,7 @@ function CodePromoPartage({code}){
   // Partage par le panneau du téléphone (toutes les applis d'un coup), choix de Paul du 10/12/2026.
   // Sans ce panneau (certains navigateurs d'ordinateur), on copie le code ou le lien.
   const natif=typeof navigator!=="undefined"&&!!navigator.share;
-  const partager=async()=>{try{await navigator.share({title:"MyFlashcard",text:ambMessage(code)});}catch{}};
+  const partager=async()=>{try{await navigator.share({url:ambLink(code)});}catch{}};
   return <div>
     {natif&&<div style={{marginBottom:18}}><Btn fill full onClick={partager} style={{fontSize:14,padding:"12px"}}>Partager mon code…</Btn></div>}
     <Lbl>Ton code promo</Lbl>
@@ -9871,7 +9877,9 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
   const [monCode,setMonCode]=useState(null),[ambStart,setAmbStart]=useState(null); // null = pas encore lu, "" = pas de code
   const lireMonCode=()=>ambRpc("ma_invitation_ambassadeur").then(r=>{if(r.ok&&r.data)setMonCode(r.data.code||"");});
   useEffect(()=>{if(ambVisible)lireMonCode();},[ambVisible]);   // eslint-disable-line
-  const ambEligible=(ambAsk||ambTest||(AMBASSADEURS_ENABLED&&!isAdmin&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble"&&!showNews&&!newsAtOpen&&!callOpen));
+  // Arrivé par le lien d'un code promo : l'achat du S2 s'ouvre, pas la fenêtre de parrainage (lue avant que l'adresse soit nettoyée).
+  const [lienArrivee]=useState(()=>LIEN_CODE);
+  const ambEligible=(ambAsk||ambTest||(AMBASSADEURS_ENABLED&&!isAdmin&&!lienArrivee&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble"&&!showNews&&!newsAtOpen&&!callOpen));
   useEffect(()=>{
     if(!ambEligible)return;
     // Mode test : la fenêtre revient à chaque rechargement, sauf si le compte a déjà son code
@@ -9882,7 +9890,12 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
     return()=>{off=true;};
   },[ambEligible]);   // eslint-disable-line
   // Tant que la fenêtre de parrainage est attendue ou ouverte, celle des CGU et CGV patiente (elle vient après).
-  const ambWanted=ambAsk||ambTest||(AMBASSADEURS_ENABLED&&!isAdmin&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble");
+  useEffect(()=>{
+    if(!LIEN_CODE)return;
+    lienCodeConsomme();
+    if(!isAdmin&&PURCHASES_VISIBLE&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble")setShowUpgrade("achat-s2");
+  },[]);   // eslint-disable-line
+  const ambWanted=ambAsk||ambTest||(AMBASSADEURS_ENABLED&&!isAdmin&&!lienArrivee&&(currentUser.cursus||"pass-grenoble")==="pass-grenoble");
   const [ambDone,setAmbDone]=useState(false);
   const ambBusy=ambWanted&&(!ambDone||ambOpen);
   useEffect(()=>{window.__mfcAmbBusy=ambBusy;window.dispatchEvent(new CustomEvent("mfc-amb-busy",{detail:ambBusy}));},[ambBusy]);
@@ -10143,7 +10156,7 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
         </div>
         {ambVisible&&monCode!==null&&<div className="mfc-planpromo" style={{flex:"0 1 280px",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:monCode?2:9,textAlign:"center",background:C.accentBg,border:`1px dashed ${C.accent}`,borderRadius:10,padding:monCode?"8px 18px":"11px 16px"}}>
           {monCode
-            ?<><p style={{fontFamily:mono,fontSize:9,letterSpacing:2,textTransform:"uppercase",color:C.textLt,margin:0}}>Ton code promo</p><div style={{display:"flex",alignItems:"center",gap:10}}><p style={{fontFamily:mono,fontSize:19,fontWeight:600,letterSpacing:2,color:C.accent,margin:0}}>{codeAffiche(monCode)}</p><button onClick={async()=>{if(navigator.share){try{await navigator.share({title:"MyFlashcard",text:ambMessage(monCode)});}catch{}return;}setAmbStart(null);setAmbOpen(true);}} style={{fontFamily:font,fontSize:11.5,fontWeight:600,padding:"5px 12px",cursor:"pointer",borderRadius:6,border:`1.5px solid ${C.accent}`,background:C.accent,color:"var(--c-onSolid)",whiteSpace:"nowrap"}}>Partager</button></div></>
+            ?<><p style={{fontFamily:mono,fontSize:9,letterSpacing:2,textTransform:"uppercase",color:C.textLt,margin:0}}>Ton code promo</p><div style={{display:"flex",alignItems:"center",gap:10}}><p style={{fontFamily:mono,fontSize:19,fontWeight:600,letterSpacing:2,color:C.accent,margin:0}}>{codeAffiche(monCode)}</p><button onClick={async()=>{if(navigator.share){try{await navigator.share({url:ambLink(monCode)});}catch{}return;}setAmbStart(null);setAmbOpen(true);}} style={{fontFamily:font,fontSize:11.5,fontWeight:600,padding:"5px 12px",cursor:"pointer",borderRadius:6,border:`1.5px solid ${C.accent}`,background:C.accent,color:"var(--c-onSolid)",whiteSpace:"nowrap"}}>Partager</button></div></>
             :<><p style={{fontSize:12.5,lineHeight:1.45,color:C.text,margin:0}}>Génère un code promo pour obtenir des réductions sur ton S2</p><button onClick={()=>{setAmbStart("how");setAmbOpen(true);}} style={{fontFamily:font,fontSize:12,fontWeight:600,padding:"8px 18px",cursor:"pointer",borderRadius:6,border:`1.5px solid ${C.accent}`,background:C.accent,color:"var(--c-onSolid)",whiteSpace:"nowrap"}}>Générer mon code</button></>}
         </div>}
         {ambVisible&&monCode!==null?<div className="mfc-planright" style={{flex:"1 1 0",display:"flex",justifyContent:"flex-end",minWidth:0}}>{!isAdmin&&!lyon&&PURCHASES_VISIBLE&&<button className="mfc-planbtn" onClick={()=>setShowUpgrade(true)} style={{fontFamily:font,fontSize:12,fontWeight:600,padding:"9px 18px",cursor:"pointer",borderRadius:6,border:`1.5px solid ${C.accent}`,background:C.accentBg,color:C.accent,display:"flex",alignItems:"center",justifyContent:"center",gap:7,flexShrink:0,whiteSpace:"nowrap"}}>Voir les offres</button>}</div>:!isAdmin&&!lyon&&PURCHASES_VISIBLE&&<button className="mfc-planbtn" onClick={()=>setShowUpgrade(true)} style={{fontFamily:font,fontSize:12,fontWeight:600,padding:"9px 18px",cursor:"pointer",borderRadius:6,border:`1.5px solid ${C.accent}`,background:C.accentBg,color:C.accent,display:"flex",alignItems:"center",justifyContent:"center",gap:7,flexShrink:0,whiteSpace:"nowrap"}}>Voir les offres</button>}
@@ -10265,7 +10278,7 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
         </div>
       )}
     </div>
-    {showUpgrade&&PURCHASES_VISIBLE&&<UpgradeModal currentPlanId={currentUser.plan?.planId} username={currentUser.username} onClose={()=>setShowUpgrade(false)} promo={promo} focusGroup={typeof showUpgrade==="string"?showUpgrade:null} fullGroups={fullGroups}/>}
+    {showUpgrade&&PURCHASES_VISIBLE&&<UpgradeModal currentPlanId={currentUser.plan?.planId} username={currentUser.username} onClose={()=>setShowUpgrade(false)} promo={promo} focusGroup={typeof showUpgrade==="string"&&showUpgrade!=="achat-s2"?showUpgrade:null} achatS2={showUpgrade==="achat-s2"} fullGroups={fullGroups}/>}
     {showNewsOdonto?<NewsOdontoModal onClose={closeNewsOdonto}/>:showNews&&<NewsModal onClose={closeNews}/>}
     {ambOpen&&!showNews&&!showNewsOdonto&&!callOpen&&<AmbassadorModal start={ambStart} onClose={()=>{setAmbOpen(false);setAmbDone(true);setAmbStart(null);if(ambVisible)lireMonCode();if(ambAsk){try{history.replaceState(null,"",location.pathname);}catch{}}}}/>}
     {callOpen&&!showNews&&!showNewsOdonto&&<CallRequestModal track={!callAsk} currentUser={currentUser} settings={popups} onSaveSettings={savePopups} onClose={()=>{setCallOpen(false);if(callAsk){try{history.replaceState(null,"",location.pathname);}catch{}}}}/>}
@@ -12110,7 +12123,7 @@ function App(){
           setCurrentUser(restored);
           storage.set("mx6-session",restored);
           setView("dashboard");
-        }else{setView("landing");}
+        }else{setView(LIEN_CODE?"register":"landing");}
       }
     }
     init();
