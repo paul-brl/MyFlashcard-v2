@@ -2122,7 +2122,7 @@ const idbClear=async store=>{
 // déposé à côté de index.html. Les onglets déjà ouverts comparent régulièrement
 // leur propre version à celle du serveur : si elles diffèrent, un bandeau discret
 // propose de recharger — sans jamais interrompre une carte en cours.
-const APP_VERSION="2026-12-10-partage-epure";
+const APP_VERSION="2026-12-10-lectures-2";
 const VERSION_CHECK_MS=5*60*1000; // toutes les 5 minutes, + à chaque retour sur l'onglet
 // ─── Reprise de session de révision ───────────────────────────────────────────
 // La progression de chaque carte part déjà en base à la notation. Ce qui manquait,
@@ -2280,27 +2280,27 @@ const isCourseAccessible = (groupId, num, userGroups, fullGroups) => {
 // La date du dernier message lu est gardée dans le navigateur ET sur le serveur
 // (table lectures). On retient la plus récente des deux : lu sur le téléphone,
 // la pastille ne revient plus sur l'ordinateur. Rechargé au plus toutes les 20 s.
-let LECTURES={}, LECTURES_AT=0, LECTURES_P=null, LECTURES_UID=null;
+let LECTURES={}, LECTURES_AT=0, LECTURES_P=null, LECTURES_UID=null, LECTURES_OK=false;
 const isoMax=(a,b)=>(Date.parse(b||"")||0)>(Date.parse(a||"")||0)?(b||""):(a||"");
 const chargerLectures=()=>{
   const uid=sbUserId();
   if(!uid)return Promise.resolve();
-  if(uid!==LECTURES_UID){ LECTURES={}; LECTURES_P=null; LECTURES_UID=uid; }   // autre compte dans le même onglet
+  if(uid!==LECTURES_UID){ LECTURES={}; LECTURES_P=null; LECTURES_UID=uid; LECTURES_OK=false; }   // autre compte dans le même onglet
   if(LECTURES_P&&Date.now()-LECTURES_AT<20000)return LECTURES_P;
   LECTURES_AT=Date.now();
-  LECTURES_P=supa.getLectures().then(r=>{ if(Array.isArray(r)&&uid===sbUserId()){ const m={}; r.forEach(x=>{m[x.cle]=x.lu_jusqu_a;}); LECTURES=m; } });
+  LECTURES_P=supa.getLectures().then(r=>{ if(Array.isArray(r)&&uid===sbUserId()){ const m={}; r.forEach(x=>{m[x.cle]=x.lu_jusqu_a;}); Object.keys(LECTURES).forEach(k=>{m[k]=isoMax(m[k],LECTURES[k]);}); LECTURES=m; LECTURES_OK=true; } });   // jamais de recul
   return LECTURES_P;
 };
 const luServeur=cle=>LECTURES_UID===sbUserId()?(LECTURES[cle]||""):"";
 // Enregistre une lecture sur le serveur, seulement si elle fait avancer la date.
 const marquerLuServeur=(cle,iso)=>{
-  if(!iso||!sbUserId()||LECTURES_UID!==sbUserId())return;   // lectures du compte pas encore chargées : le navigateur suffit
+  if(!iso||!sbUserId()||LECTURES_UID!==sbUserId()||!LECTURES_OK)return;   // lectures du compte pas encore chargées : le navigateur suffit
   if((Date.parse(iso)||0)<=(Date.parse(luServeur(cle))||0))return;
   LECTURES={...LECTURES,[cle]:iso};
   supa.marquerLu(cle,iso);
 };
 const forumSeenKey = u => `mfc-forum-seen-${u}`;
-const getForumSeen = u => { let v=""; try { v=localStorage.getItem(forumSeenKey(u)) || ""; } catch {} return isoMax(v, luServeur("forum")); };
+const getForumSeen = u => { let v=""; try { v=localStorage.getItem(forumSeenKey(u)) || ""; } catch {} marquerLuServeur("forum", v); return isoMax(v, luServeur("forum")); };
 const setForumSeen = (u, iso) => { try { if (iso) localStorage.setItem(forumSeenKey(u), iso); } catch {} marquerLuServeur("forum", iso); };
 // Date du message le plus récent écrit par quelqu'un d'autre que soi.
 // Les vues publiques ne renvoient plus l'e-mail : on reconnaît ses propres
@@ -7488,7 +7488,7 @@ const dmTs=iso=>{ const t=Date.parse(iso||""); return isNaN(t)?0:t; };
 const dmSeenKey=u=>`mfc-dm-seen-${u}`;
 const dmAdminSeenKey=u=>`mfc-dm-adminseen-${u}`;
 const dmNotify=()=>{ try{ window.dispatchEvent(new CustomEvent("mfc-dm-read")); }catch{} };
-const getDmSeen=u=>{ let v=""; try{ v=localStorage.getItem(dmSeenKey(u))||""; }catch{} return isoMax(v,luServeur("dm")); };
+const getDmSeen=u=>{ let v=""; try{ v=localStorage.getItem(dmSeenKey(u))||""; }catch{} marquerLuServeur("dm",v); return isoMax(v,luServeur("dm")); };
 const setDmSeen=(u,iso)=>{
   if(!u||!iso)return;
   if(dmTs(iso)>dmTs(getDmSeen(u))){ try{ localStorage.setItem(dmSeenKey(u),iso); }catch{} marquerLuServeur("dm",iso); dmNotify(); }
@@ -7497,6 +7497,7 @@ const getDmAdminSeen=u=>{
   let m=null; try{ const v=localStorage.getItem(dmAdminSeenKey(u)); m=v?JSON.parse(v):null; }catch{}
   if(!m)return null;
   // Conversations lues sur un autre appareil : clé « dm:<id de l'étudiant> » sur le serveur.
+  Object.keys(m).forEach(id=>{ if(id!=="__base")marquerLuServeur("dm:"+id,m[id]); });   // lu sur cet appareil -> serveur
   Object.keys(LECTURES).forEach(k=>{ if(k.startsWith("dm:")){ const id=k.slice(3); m[id]=isoMax(m[id],LECTURES[k]); } });
   return m;
 };
