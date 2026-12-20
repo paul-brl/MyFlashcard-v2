@@ -2134,7 +2134,7 @@ const idbClear=async store=>{
 // déposé à côté de index.html. Les onglets déjà ouverts comparent régulièrement
 // leur propre version à celle du serveur : si elles diffèrent, un bandeau discret
 // propose de recharger — sans jamais interrompre une carte en cours.
-const APP_VERSION="2026-12-10-lien-code";
+const APP_VERSION="2026-12-20-chapitres-s2";
 const VERSION_CHECK_MS=5*60*1000; // toutes les 5 minutes, + à chaque retour sur l'onglet
 // ─── Reprise de session de révision ───────────────────────────────────────────
 // La progression de chaque carte part déjà en base à la notation. Ce qui manquait,
@@ -3016,6 +3016,28 @@ const CHAPTERS = {
   },
   "o2-anatdent": {
     1: ["Incisives","Canines","Prémolaires","Molaires"],
+  },
+  // ─── S2 PASS Grenoble : un chapitre = un polycopié Mediplus 2025-2026 (20/12/2026) ───
+  "anatomie": {
+    1: ["Généralités et appareil locomoteur","Membre inférieur","Colonne vertébrale","Système nerveux"],
+    2: ["Parois du tronc","Thorax : médiastin et cœur","Thorax : appareil respiratoire","Rétropéritoine"],
+    3: ["Membre supérieur","Abdomen : généralités et tube digestif","Cavité péritonéale : développement du tube digestif"],
+  },
+  "physio": {
+    1: ["Neuroanatomie fonctionnelle","Motricité : rappels et systèmes descendants","Motricité : ganglions de la base et cervelet","Motricité : muscle strié et régulation périphérique"],
+    2: ["Ventilation pulmonaire","Diffusion, circulation pulmonaire et transport des gaz","Contrôle de la respiration"],
+    3: ["Compartiments liquidiens","Néphron et filtration glomérulaire","Réabsorption et sécrétion tubulaires"],
+    4: ["Physiologie cardiaque","Physiologie circulatoire","Physiologie intégrée : adaptation à l'effort"],
+  },
+  "medic": {
+    1: ["Diversité des médicaments","Pharmacocinétique","Diversité des cibles","Pharmacodynamie"],
+    2: ["Pharmacovigilance","Addictovigilance"],
+    3: ["Définition des produits de santé","Médicament : définition technologique","Origine des principes actifs et des excipients","Formes galéniques et voies d'administration"],
+  },
+  "ssh": {
+    1: ["Santé et populations","Promotion de la santé","Prévention","Systèmes de santé","Système de santé français","Protection sociale","Épidémies et pandémies"],
+    2: ["Déterminants de santé","Épidémiologie : descriptive et étiologique","Épidémiologie : études et causalité","Paludisme","Économie de la santé","Risques iatrogènes"],
+    3: ["Vieillissement de la population","Vaccination"],
   },
 };
 const getChapters = (groupId, num) => CHAPTERS[groupId]?.[num] || [];
