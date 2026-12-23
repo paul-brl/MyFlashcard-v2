@@ -2134,7 +2134,7 @@ const idbClear=async store=>{
 // déposé à côté de index.html. Les onglets déjà ouverts comparent régulièrement
 // leur propre version à celle du serveur : si elles diffèrent, un bandeau discret
 // propose de recharger — sans jamais interrompre une carte en cours.
-const APP_VERSION="2026-12-20-chapitres-s2";
+const APP_VERSION="2026-12-23-cours1-s2-gratuits";
 const VERSION_CHECK_MS=5*60*1000; // toutes les 5 minutes, + à chaque retour sur l'onglet
 // ─── Reprise de session de révision ───────────────────────────────────────────
 // La progression de chaque carte part déjà en base à la notation. Ce qui manquait,
@@ -2272,8 +2272,12 @@ const derivePaidGroups = (acc, username) => {
 // Les PDF de cours du semestre 1 sont offerts à TOUT compte, conformément à
 // l'article 2 des CGV. Cela ne concerne que les cours : les flashcards du S1
 // restent payantes et continuent de passer par isCourseAccessible.
+// Depuis le 23/12/2026, les PDF du cours 1 du semestre 2 (anatomie, physiologie,
+// ICM, SSH) sont offerts de la même façon. Les cours 2 et 3 du S2 et toutes les
+// flashcards du S2, cours 1 compris, restent payants (aucune règle de la base touchée).
 const isLessonAccessible = (groupId, num, userGroups, fullGroups) => {
   if ((GROUPS.find(g => g.id === groupId)?.sem) === 1) return true;
+  if (num === 1) return true;
   return isCourseAccessible(groupId, num, userGroups, fullGroups);
 };
 const isCourseAccessible = (groupId, num, userGroups, fullGroups) => {
@@ -9836,7 +9840,7 @@ function StudentNav({activeTab,memory,onGo,semAccess,hasMessages,myCardsCount,to
         <div style={{display:"flex",flexShrink:0,border:`1.5px solid ${C.border}`,borderRadius:6,background:C.surface,overflow:"hidden"}}>
           {(oneSem?[1]:[1,2]).map(n=>{
             const on=memory.sem===n;
-            return <button key={n} className="mfc-noz" onClick={()=>onGo((lessons?"cours":schemasTab?"schemas":"sem")+n)} title={`Semestre ${n}`} style={{fontFamily:font,fontSize:12,fontWeight:on?600:400,padding:"5px 9px",cursor:"pointer",border:"none",borderLeft:n===2?"1px solid var(--c-borderSoft)":"none",background:on?C.accent:"transparent",color:on?"var(--c-onSolid)":C.textMed,whiteSpace:"nowrap"}}>S{n}{!semAccess[n]&&<span style={{fontSize:9,marginLeft:5}}>🔒</span>}</button>;
+            return <button key={n} className="mfc-noz" onClick={()=>onGo((lessons?"cours":schemasTab?"schemas":"sem")+n)} title={`Semestre ${n}`} style={{fontFamily:font,fontSize:12,fontWeight:on?600:400,padding:"5px 9px",cursor:"pointer",border:"none",borderLeft:n===2?"1px solid var(--c-borderSoft)":"none",background:on?C.accent:"transparent",color:on?"var(--c-onSolid)":C.textMed,whiteSpace:"nowrap"}}>S{n}</button>;
           })}
         </div>
         <SubTabs active={activeTab} onGo={onGo} items={[
@@ -10250,7 +10254,7 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
       ):activeTab==="shop"&&!isAdmin&&PURCHASES_VISIBLE?(
         <ShopTab userGroups={userGroups} fullGroups={fullGroups} planId={planId} username={currentUser.username} cards={allCards} progress={progress} settings={settings} onStudy={onStudy} onShowPacks={()=>setShowUpgrade(true)} promo={promo}/>
       ):activeTab==="cours1"||activeTab==="cours2"?(
-        tabHasAccess?(
+        (tabHasAccess||activeTab==="cours2")?(
           <LessonsTab
             semLabel={activeTab==="cours1"?"Semestre 1":"Semestre 2"}
             groups={tabGroups}
@@ -10268,7 +10272,7 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
           <div style={{border:`1.5px dashed ${C.border}`,borderRadius:12,padding:"48px 24px",textAlign:"center",background:C.surface}}>
             <p style={{fontSize:32,margin:"0 0 12px"}}>🔒</p>
             <p style={{fontFamily:serif,fontSize:20,margin:"0 0 8px"}}>{TABS.find(t=>t.id===activeTab)?.label}</p>
-            <p style={{fontSize:14,color:C.textMed,margin:"0 0 24px",lineHeight:1.6}}>Les cours de ce semestre ne sont pas inclus dans ton offre actuelle.<br/>Ils seront débloqués le semestre prochain.</p>
+            <p style={{fontSize:14,color:C.textMed,margin:"0 0 24px",lineHeight:1.6}}>Les cours de ce semestre ne sont pas inclus dans ton offre actuelle.</p>
           </div>
         )
       ):(activeTab==="schemas1"||activeTab==="schemas2")&&tabHasAccess?(
@@ -10308,7 +10312,9 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
         <div style={{border:`1.5px dashed ${C.border}`,borderRadius:12,padding:"48px 24px",textAlign:"center",background:C.surface}}>
           <p style={{fontSize:32,margin:"0 0 12px"}}>🔒</p>
           <p style={{fontFamily:serif,fontSize:20,margin:"0 0 8px"}}>{TABS.find(t=>t.id===activeTab)?.label}</p>
-          <p style={{fontSize:14,color:C.textMed,margin:"0 0 24px",lineHeight:1.6}}>Les cours de ce semestre ne sont pas inclus dans ton offre actuelle.<br/>Ils seront débloqués le semestre prochain.</p>
+          <p style={{fontSize:14,color:C.textMed,margin:"0 0 12px",lineHeight:1.6}}>Les {activeTab.startsWith("schemas")?"schémas":"flashcards"} de ce semestre ne sont pas inclus dans ton offre actuelle.</p>
+          {ongletS2&&<><p style={{fontSize:14,color:C.textMed,margin:"0 0 16px",lineHeight:1.6}}>Tu as cependant accès aux cours exclusifs de MyFlashcard, spécifiques à ta faculté.</p>
+          <Btn fill onClick={()=>goTab("cours2")}>Voir les cours →</Btn></>}
         </div>
       )}
     </div>
@@ -10318,7 +10324,7 @@ function Dashboard({currentUser,cards,userCards,progress,settings,onSaveSettings
     {callOpen&&!showNews&&!showNewsOdonto&&<CallRequestModal track={!callAsk} currentUser={currentUser} settings={popups} onSaveSettings={savePopups} onClose={()=>{setCallOpen(false);if(callAsk){try{history.replaceState(null,"",location.pathname);}catch{}}}}/>}
     {semNotice&&<Modal onClose={()=>setSemNotice(false)} width={400}>
       <p style={{fontSize:32,margin:"0 0 8px",textAlign:"center"}}>🔒</p>
-      <p style={{fontSize:14,color:C.textMed,margin:"0 0 20px",lineHeight:1.6,textAlign:"center"}}>Les cours de ce semestre ne sont pas inclus dans ton offre actuelle.<br/>Ils seront débloqués le semestre prochain.</p>
+      <p style={{fontSize:14,color:C.textMed,margin:"0 0 20px",lineHeight:1.6,textAlign:"center"}}>Les cours 2 et 3 de ce semestre ne sont pas inclus dans ton offre actuelle.<br/>Le cours 1 reste gratuit.</p>
       <Btn full onClick={()=>setSemNotice(false)}>J'ai compris</Btn>
     </Modal>}
     {openLesson&&<PdfViewer lesson={openLesson.lesson} subtitle={openLesson.subtitle} onClose={()=>setOpenLesson(null)}/>}
