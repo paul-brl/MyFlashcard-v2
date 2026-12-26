@@ -4,7 +4,8 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
   <title>MyFlashcard — Flashcards médicales</title>
-  <link rel="icon" type="image/png" href="/favicon.png?v=1"/>
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon.png?v=2"/>
+  <link rel="icon" type="image/svg+xml" sizes="any" href="/favicon.svg?v=2"/>
   <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=1"/>
   <!-- Aperçu du lien partagé (WhatsApp, iMessage, Instagram...) : le nom et le logo, sans texte (Paul, 10/12/2026). -->
   <meta property="og:type" content="website"/>
@@ -4216,7 +4217,27 @@ function ThemeToggle({theme,onToggle,compact}){
     </svg>
   </button>;
 }
-function Nav({left,center,right,theme,onToggleTheme}){return <div className="mfc-nav" style={{background:C.surface,borderBottom:`1px solid ${C.border}`,padding:"12px 24px",display:"flex",justifyContent:"space-between",alignItems:"center",position:"sticky",top:0,zIndex:10,gap:12}}><div style={{display:"flex",alignItems:"center",gap:10,flexShrink:0}}><img src={LANDING_LOGO} style={{height:22,width:"auto",flexShrink:0}} alt="MyFlashCard"/>{left}</div><div className="mfc-nav-center" title={typeof center==="string"?center:undefined} style={{fontFamily:mono,fontSize:10,letterSpacing:2,textTransform:"uppercase",color:C.textLt,textAlign:"center",flex:"1 1 0",minWidth:0}}>{center}</div><div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",justifyContent:"flex-end"}}>{right}{onToggleTheme&&<ThemeToggle theme={theme} onToggle={onToggleTheme} compact/>}</div></div>;}
+// ─── Logo MyFlashcard ────────────────────────────────────────────────────────
+// Carré bleu dans lequel le M est réellement percé (masque) : il laisse voir le
+// fond de la page, donc blanc sur blanc, beige sur beige. Le bleu suit le thème.
+const LOGO_M=["M316 723Q321 473 334.5 341.0Q348 209 393 66Q393 53 360.5 26.5Q328 0 304 0H-15Q84 236 140.0 382.5Q196 529 229 658Q229 671 261.0 697.0Q293 723 316 723Z","M808 52Q801 37 777.0 18.5Q753 0 739 0H580Q538 249 471.0 524.0Q404 799 338 977Q342 1000 364.5 1117.5Q387 1235 396 1296Q399 1310 430.0 1335.5Q461 1361 483 1361H774Q843 961 888.5 820.5Q934 680 972 596Q876 309 808 52Z","M1494 0H1053Q1059 246 1059.0 501.0Q1059 756 1034 1080Q1068 1151 1129 1296Q1136 1312 1165.0 1336.5Q1194 1361 1216 1361H1522Q1515 1229 1515 1068Q1515 564 1582 66Q1582 53 1550.0 26.5Q1518 0 1494 0Z"];
+function LogoMFC({h,style}){
+  const id=React.useId().replace(/:/g,""), pose="translate(5.5 50.5) scale(0.0268 -0.0268)";
+  return <svg role="img" aria-label="MyFlashcard" viewBox="0 0 64 64" width={h} height={h} style={{flexShrink:0,...style}}>
+    <defs>
+      <mask id={"m"+id} maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64"><rect width="64" height="64" rx="14" fill="#fff"/><g transform={pose} fill="#000">{LOGO_M.map((d,i)=><path key={i} d={d}/>)}</g></mask>
+      <clipPath id={"c"+id}><rect width="64" height="50.5"/></clipPath>
+    </defs>
+    <g mask={`url(#m${id})`}>
+      <rect width="64" height="64" fill="var(--c-accent)"/>
+      <g clipPath={`url(#c${id})`} stroke="var(--c-accent)" strokeWidth="70" strokeLinejoin="round" style={{paintOrder:"stroke"}}>
+        {[[21,"#4fd18b"],[14,"#ffc53d"],[7,"#ff6b6b"]].map(([a,c])=><g key={a} transform={`rotate(${a} 40.61 52.5)`}><path d={LOGO_M[2]} transform={pose} fill={c}/></g>)}
+        <path d={LOGO_M[2]} transform={pose} fill="var(--c-accent)"/>
+      </g>
+    </g>
+  </svg>;
+}
+function Nav({left,center,right,theme,onToggleTheme}){return <div className="mfc-nav" style={{background:C.surface,borderBottom:`1px solid ${C.border}`,padding:"12px 24px",display:"flex",justifyContent:"space-between",alignItems:"center",position:"sticky",top:0,zIndex:10,gap:12}}><div style={{display:"flex",alignItems:"center",gap:10,flexShrink:0}}><LogoMFC h={28}/>{left}</div><div className="mfc-nav-center" title={typeof center==="string"?center:undefined} style={{fontFamily:mono,fontSize:10,letterSpacing:2,textTransform:"uppercase",color:C.textLt,textAlign:"center",flex:"1 1 0",minWidth:0}}>{center}</div><div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",justifyContent:"flex-end"}}>{right}{onToggleTheme&&<ThemeToggle theme={theme} onToggle={onToggleTheme} compact/>}</div></div>;}
 function PasswordField({label,value,onChange,placeholder,onKeyDown,hint,autoComplete}){
   const [show,setShow]=useState(false);
   // Le bouton "œil" est le seul contrôle d'affichage voulu ici : autoComplete
@@ -4292,7 +4313,7 @@ function Footer(){
   return (
     <footer style={{borderTop:`1px solid ${C.border}`,background:C.surface,marginTop:0}}>
       <div style={{maxWidth:760,margin:"0 auto",padding:"36px 32px 28px",display:"flex",flexWrap:"wrap",justifyContent:"space-between",alignItems:"flex-start",gap:32}}>
-        <div><div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}><img src={LANDING_LOGO} style={{height:20,width:"auto"}} alt="MyFlashCard"/><p style={{fontFamily:serif,fontSize:20,letterSpacing:-0.5,margin:0}}>MyFlashcard</p></div><p style={{fontFamily:mono,fontSize:9,letterSpacing:2,textTransform:"uppercase",color:C.textLt,margin:0}}>Sciences du vivant</p></div>
+        <div><div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}><LogoMFC h={20}/><p style={{fontFamily:serif,fontSize:20,letterSpacing:-0.5,margin:0}}>MyFlashcard</p></div><p style={{fontFamily:mono,fontSize:9,letterSpacing:2,textTransform:"uppercase",color:C.textLt,margin:0}}>Sciences du vivant</p></div>
         <div>
           <p style={{fontFamily:mono,fontSize:9,letterSpacing:2.5,textTransform:"uppercase",color:C.textLt,margin:"0 0 12px"}}>Contact</p>
           <div style={{display:"flex",flexDirection:"column",gap:10}}>
@@ -4350,7 +4371,7 @@ function LoginView({onLogin,onShowLanding,onRegister,accounts,onPasswordReset,th
     <div style={{display:"flex",justifyContent:"flex-end",padding:"14px 18px 0"}}>{onToggleTheme&&<ThemeToggle theme={theme} onToggle={onToggleTheme}/>}</div>
     <div style={{flex:1,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:24}}>
       <div style={{width:"100%",maxWidth:380}}>
-        <div style={{textAlign:"center",marginBottom:40}}><img src={LANDING_LOGO} style={{height:40,width:"auto",marginBottom:8}} alt="MyFlashCard"/><p style={{fontFamily:serif,fontSize:34,letterSpacing:-1,margin:"0 0 6px"}}>MyFlashcard</p><p style={{fontFamily:mono,fontSize:9,letterSpacing:3,textTransform:"uppercase",color:C.textLt,margin:0}}>Sciences du vivant</p></div>
+        <div style={{textAlign:"center",marginBottom:40}}><LogoMFC h={40} style={{marginBottom:8}}/><p style={{fontFamily:serif,fontSize:34,letterSpacing:-1,margin:"0 0 6px"}}>MyFlashcard</p><p style={{fontFamily:mono,fontSize:9,letterSpacing:3,textTransform:"uppercase",color:C.textLt,margin:0}}>Sciences du vivant</p></div>
         <div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:12,padding:"32px 28px",boxShadow:"0 4px 24px rgba(0,0,0,0.06)"}}>
           <p style={{fontFamily:serif,fontSize:22,margin:"0 0 24px"}}>Connexion</p>
           <div style={{display:"flex",flexDirection:"column",gap:20}}>
@@ -4426,7 +4447,7 @@ function RegisterView({onRegister,onBack,accounts}){
   return <div style={{fontFamily:font,background:C.bg,minHeight:"100vh",display:"flex",flexDirection:"column"}}>
     <div style={{flex:1,width:"100%",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:24,boxSizing:"border-box"}}>
     <div style={{width:"100%",maxWidth:420}}>
-      <div style={{textAlign:"center",marginBottom:32}}><img src={LANDING_LOGO} style={{height:36,width:"auto",marginBottom:8}} alt="MyFlashCard"/><p style={{fontFamily:serif,fontSize:30,letterSpacing:-1,margin:"0 0 4px"}}>MyFlashcard</p><p style={{fontFamily:mono,fontSize:9,letterSpacing:3,textTransform:"uppercase",color:C.textLt,margin:0}}>Créer un compte</p></div>
+      <div style={{textAlign:"center",marginBottom:32}}><LogoMFC h={36} style={{marginBottom:8}}/><p style={{fontFamily:serif,fontSize:30,letterSpacing:-1,margin:"0 0 4px"}}>MyFlashcard</p><p style={{fontFamily:mono,fontSize:9,letterSpacing:3,textTransform:"uppercase",color:C.textLt,margin:0}}>Créer un compte</p></div>
       <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:8,marginBottom:24}}>{[1,2].map(s=><React.Fragment key={s}><div style={{width:28,height:28,borderRadius:"50%",display:"flex",alignItems:"center",justifyContent:"center",background:step>=s?C.accent:C.border,color:step>=s?"var(--c-onSolid)":C.textLt,fontSize:12,fontWeight:600}}>{step>s?"✓":s}</div>{s<2&&<div style={{width:40,height:2,background:step>1?C.accent:C.border}}/>}</React.Fragment>)}</div>
       <p style={{textAlign:"center",fontSize:12,color:C.textLt,margin:"0 0 20px"}}>{step===1?"Étape 1 — Informations":"Étape 2 — Confirmation email"}</p>
       <div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:12,padding:"28px",boxShadow:"0 4px 24px rgba(0,0,0,0.06)"}}>
@@ -11562,7 +11583,6 @@ function SettingsView({settings,onSave,onBack,currentUser,accounts,cards,onReset
   </div>;
 }
 // ─── Landing ──────────────────────────────────────────────────────────────────
-const LANDING_LOGO="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAANwAAACHBAMAAACPPSqGAAAAMFBMVEUsSnwsSnwsSnwsSnwsSnwsSnwsSnwsSnwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA2yt8RAAAAEHRSTlMA+3Ewjs9PrwAAAAAAAAAAFxR5dgAABClJREFUeNrtmN9v21QUx7+xHXeUJs1pnDImlTRNu0lMW5xlCkO8NFtHxAashv14GxUBdUJC0B/8FRMCCfGARKU98AICCd6QqKYwXsbGSjYkNiG6eYyVbqsqb0A6Sn7soW2aHx52neu8cD8vUY6P/PW5Pufccw1wOBwOh8PhcDgcDofD4biFx9olASQK2SqD5Fu9MF3tlsqhmGteztth/9kXrTwk65vsCmeHAGA1lj4kroZzEFWgOKNX+Q1h8fPml9vba9t1Egyis4k0/Ku1k+Ds3mK00ZQzXJPb+aJabypcC+gM5Apmxr8+CNSbitZlAIjW2a3WPfTuZ7bnO7f1Lu19Up6vvXI7z3oxVYze8PvioYvfbvcH/xjZcD7ZUKjuKJHInVtTECcCPe8Cwl2t/CXrNvd29b/IaooEV37iNUWpMK+7uSPp9964vNz53dhPBeHMePnkBgvIOro9Z6vzrz2Y/GR+PrbFI5ybGxXO16RRe555V/nm9FvRHR3vvzw1EC0LJxm/OIgDWujZBqOCoNDd6Kw0u5iiP09bfvB11/an8rZlLbyjsaqtF9OCsS4ASHXV2yMTZvuE0qSaV8FAaBwerdYsq8BKhctMF/MVOTVz/NSJf/TKYra9sPh3+t/7hjxbzhTncTy3scX8bznKXj/0Ufqr+OYrFf87peejCz3x5y5lPvTFjshnWcqljMe/39Tryf22VDEdvK6Xlp/+Iif6rsQCM4bOUu6y52rp6NdzBwqV1u/dsznw+8/tB8rpM4f7b+T9s0wzM6Vk4nU7m/jw2UVpusxTRMO2na3lrOdMT2fjDCK+iUunTeQWGLToTfcbbOVfvD8uwUFXcTgaHZr1uXWKCJgtiuLs3TmMbrfPbEwpMdjNTT38PYajxxScefiErEtyTMc6p3I6XIquaGb8c2aklYu5EDdcqrs207oz7UbdDN5u0baRzRlBekcvZKVXL5R0DF0A1r8viCogqtPAwE59GkPo+5jBjiA/avvZy0bzcogYkMiHBKbRJ/qB9W8s0iDQd16HNFicAtoeMRhEB0QMAHLHrFVO2ZCzUwjXohCDy4sU2ptpzacseYyi4msaER3burGKccgoKQCS+4koNGkepHeYbYCDACD2a0QUGs+orsoBo7R2MkmmiYjo8NYaSc8w4zeohdZnzGS/RkRExybXRGsP8c4Lobokar4hJmI321eKcN+9nilPWGcsB6FTOniqzpaI3TwHAAjnWMsBEWP/ZybmxBP5wKdu1KBEoRFXzgcPG7xTdLTR2O1ek3mKqP4YJAfck4OYIkV1rYOZjdFEE27WeAOv16SMp9f1bUKjlyp/4qr7+1JVykRasQ+KY9S1EpbWmo13LWUea40cxAjRPqALrULQiCaDNo/CLAR3hbPWIyZLkio4HA6Hw+FwOBwOh/M/4gEBTfXi07efjwAAAABJRU5ErkJggg==";
 const LANDING_SUBJECTS=[
   {name:"Biologie cellulaire",total:1440,prio:226,imp:486,util:728},
   {name:"Histologie et biologie du développement",total:1002,prio:241,imp:382,util:379},
@@ -11649,7 +11669,7 @@ function Landing({onBack,onRegister,theme,onToggleTheme}){
   return <div style={{fontFamily:font,background:C.bg,minHeight:"100vh",color:C.text}}>
     <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:12,padding:"16px 24px",maxWidth:960,margin:"0 auto",background:C.bg}}>
       <div style={{display:"flex",alignItems:"center",gap:10,flexShrink:0}}>
-        <img src={LANDING_LOGO} style={{height:42,width:"auto"}} alt="MyFlashCard"/>
+        <LogoMFC h={42}/>
         <span style={{fontSize:18,fontWeight:700,color:C.accent,whiteSpace:"nowrap"}}>MyFlashCard</span>
       </div>
       <div style={{display:"flex",alignItems:"center",gap:14,flexShrink:0}}>
@@ -11752,7 +11772,7 @@ function ResetPasswordView({onDone}){
   return <div style={{fontFamily:font,background:C.bg,minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
     <div style={{width:"100%",maxWidth:400}}>
       <div style={{textAlign:"center",marginBottom:28}}>
-        <img src={LANDING_LOGO} style={{height:36,width:"auto",marginBottom:8}} alt="MyFlashCard"/>
+        <LogoMFC h={36} style={{marginBottom:8}}/>
         <p style={{fontFamily:serif,fontSize:28,letterSpacing:-1,margin:0}}>MyFlashcard</p>
       </div>
       <div style={{background:C.surface,border:`1px solid ${C.border}`,borderRadius:12,padding:"30px 26px",boxShadow:"0 4px 24px rgba(0,0,0,0.06)"}}>
@@ -13095,7 +13115,7 @@ function App(){
   // d'entre elles sans le dupliquer dix fois.
   const renderView=()=>{
   if(view==="loading") return <div style={{fontFamily:font,background:C.bg,minHeight:"100vh",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:16}}>
-    <img src={LANDING_LOGO} style={{height:44,width:"auto"}} alt="MyFlashCard"/>
+    <LogoMFC h={44}/>
     <p style={{fontFamily:serif,fontSize:28,letterSpacing:-0.5}}>MyFlashcard</p>
     <p style={{color:C.textLt,fontSize:13,display:"flex",alignItems:"center",gap:3}}>Chargement<span style={{animation:"dotPulse 1.4s infinite",animationDelay:"0s"}}>.</span><span style={{animation:"dotPulse 1.4s infinite",animationDelay:"0.2s"}}>.</span><span style={{animation:"dotPulse 1.4s infinite",animationDelay:"0.4s"}}>.</span></p>
     {supaError&&supaErrorShown&&<div style={{marginTop:12,maxWidth:400,background:"var(--c-dangerBg)",border:"1px solid #fca5a5",borderRadius:10,padding:"16px 20px",textAlign:"center"}}>
